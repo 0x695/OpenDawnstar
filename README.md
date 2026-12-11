@@ -11,25 +11,42 @@ decompilation and UESP's wiki.
 
 ## Status: playable, not finished
 
-This is a real, working game — character creation, a full first-person
-dungeon crawler, real combat/spell/skill formulas, shops, a complete
-champion/traitor mystery questline, save/continue, the works. But it's
-**not a final, polished release**. Known rough edges:
+This is a real, working game — character creation, a first-person dungeon
+crawler, combat, spells and skills based on the original's formulas, shops,
+a champion/traitor mystery and save/continue. But it's **not a final,
+polished release**.
 
-- **UI needs another pass.** Some screens are functional-but-plain, the
-  in-dungeon Options menu was only just added, and a few visual details
-  (sprite positioning, mobile layout edge cases) haven't been checked
-  against a real device by anyone but the person who built this.
-- Several mechanics are documented, honest simplifications rather than
-  byte-exact ports — see `PORT_NOTES.md` for the full list (duration-
-  ticked ailments, exact dungeon-to-dungeon edge topology, champion clue
-  text, and a few others).
-- This project may or may not get further updates — treat what's here as
-  a solid, playable snapshot rather than an actively maintained release.
+### Where it differs from the original
 
-If you run into bugs, `PORT_NOTES.md` documents what's real vs.
-simplified stage-by-stage, which is usually the fastest way to tell
-whether something's a bug or a known, intentional gap.
+- **The traitor mystery is simplified.** The clue text is our own, a single
+  clue from an innocent champion names the traitor, you can keep accusing
+  until you're right, and there's no final boss fight.
+- **Champions are in the wrong place.** They stand in camp; in the original
+  they're found inside dungeons 3, 12, 21 and 30.
+- **Dungeons aren't linked correctly.** Each zone is a straight chain
+  instead of the original's north/east/south/west layout.
+- Some mechanics are simplified, including fatigue drain, level-up bonuses
+  and timed ailments. `PORT_NOTES.md` has the stage-by-stage detail.
+
+### Rough edges
+
+- The UI needs another pass. For example, the original's bottom-panel icons
+  are missing.
+- On phone-sized screens the page is wider than the display and some
+  buttons need scrolling.
+- Class and difficulty cards can't be selected with the keyboard.
+
+## Controls
+
+| Action | Keys |
+|---|---|
+| Move forward / back | Up / Down, or W / S |
+| Turn | Left / Right, or A / D |
+| Attack, open or talk | Space or Enter |
+| Resize the minimap | M or * |
+| Options menu | Esc or O |
+
+On-screen buttons cover movement and actions on touch devices.
 
 ## Running it
 
@@ -67,6 +84,9 @@ Two documents cover this in detail:
 - [jet082/TES-Mobile-Decomp-Python-Port](https://github.com/jet082/TES-Mobile-Decomp-Python-Port)
   — an independent Python decompilation used throughout as a
   cross-reference to verify formulas and data layouts.
+- [samioan/tes-travels-remastered](https://github.com/samioan/tes-travels-remastered)
+  and [drakolordx7/tes_travels_pc](https://github.com/drakolordx7/tes_travels_pc)
+  — further decompilation notes, used to check how the original behaves.
 - [UESP](https://en.uesp.net/wiki/Dawnstar:Dawnstar) — wiki documentation
   used to fact-check game structure, quest content, and mechanics.
 
