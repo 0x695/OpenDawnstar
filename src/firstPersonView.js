@@ -81,7 +81,9 @@ export async function mountFirstPersonView(container, dungeon, opts) {
 
   const player = dungeon.playerPos3d || { x: dungeon.start.x, y: dungeon.start.y, facing: 1 };
   dungeon.playerPos3d = player;
-  const isIce = dungeon.index !== 1; // camp (index 1 in the reference) uses the non-ice set
+  // Camp uses the non-ice (brick) set. It is level 1 in the original, but
+  // index 0 here (see campAsDungeonShape).
+  const isIce = dungeon.index !== 0;
 
   function cellAt(x, y) {
     if (y < 0 || y >= dungeon.size || x < 0 || x >= dungeon.size) return 0;

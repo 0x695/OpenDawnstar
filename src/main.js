@@ -196,7 +196,7 @@ function showContinue() {
     <p class="sub">${c.name}, the ${c.className} &mdash; ${c.gold || 0} gold</p>
     <div class="btn-row" style="flex-direction:column;align-items:stretch">
       ${resumeLabel ? `<button class="btn" id="resume">${resumeLabel}</button>` : ''}
-      <button class="btn ${resumeLabel ? 'secondary' : ''}" id="enter">Enter Dawnstar${resumeLabel ? ' (fresh)' : ''}</button>
+      <button class="btn ${resumeLabel ? 'secondary' : ''}" id="enter">${resumeLabel ? 'Start from Dawnstar' : 'Enter Dawnstar'}</button>
       <button class="btn secondary" id="travel">Browse All Dungeons</button>
       <button class="btn secondary" id="inventory">Inventory</button>
       <button class="btn secondary" id="back">Back to Main Menu</button>
@@ -427,7 +427,7 @@ function showHelpSection(section, backTo) {
 function showCreditsStub() {
   render(`
     <h1>Credits</h1>
-    <p class="sub">The Elder Scrolls Travels: Dawnstar &mdash; original by mob.ua / milaro. Browser port in progress.</p>
+    <p class="sub">The Elder Scrolls Travels: Dawnstar &mdash; original by Vir2L Studios, distributed by Mforma. Browser port in progress.</p>
     <div class="btn-row"><button class="btn secondary" id="back">Back</button></div>
   `);
   document.getElementById('back').addEventListener('click', showMainMenu);
@@ -597,6 +597,13 @@ async function ensureLivePlayer() {
   const c = loadCharacter();
   if (!c) return null;
   await initLivePlayer(c.name, c.className, c.classIndex);
+  // initLivePlayer builds a level-1 character from the class table, so lay
+  // the saved stats over it. Without this, any entry point other than
+  // "Resume" would reset the character and then autosave over the real one.
+  const saved = loadProgress();
+  if (saved && saved.player) Object.assign(livePlayer, saved.player);
+  // Page was closed on the death screen: wake up healed, as Continue would.
+  if (livePlayer.hp <= 0) livePlayer.hp = livePlayer.maxHp;
   return livePlayer;
 }
 
