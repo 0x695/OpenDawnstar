@@ -4,11 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenDawnstar</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='13' fill='%2317365a'/%3E%3Cpath fill='%23b5ecf6' d='M32 7L37 27L57 32L37 37L32 57L27 37L7 32L27 27Z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="src/style.css">
+<link rel="stylesheet" href="src/bar.css">
+<style>body { flex-direction: column; align-items: center; } #app { flex: 1; min-height: 0; }</style>
 </head>
 <body>
+<header class="site-bar">
+  <a class="brand" href="index.html" title="Back to the front page"><span class="wordmark">OPENDAWNSTAR</span></a>
+</header>
 <div id="app"></div>
-<a href="index.html" style="position:fixed;top:8px;left:8px;z-index:999;font-size:.75em;color:#8a94a3;text-decoration:none;opacity:.6;font-family:sans-serif;">&larr; OpenDawnstar</a>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>
