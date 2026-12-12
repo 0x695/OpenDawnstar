@@ -4,6 +4,35 @@
 
 const PREFIX = 'dawnstar_';
 
+// Bump SAVE_VERSION when the shape of anything stored below changes, and add
+// the step that upgrades the previous version to MIGRATIONS.
+export const SAVE_VERSION = 1;
+
+// MIGRATIONS[n] upgrades a version n save to version n + 1.
+const MIGRATIONS = [
+  () => {}, // 0 -> 1: saves from before versioning already have this shape
+];
+
+export function migrateSaves() {
+  let version = Number(localStorage.getItem(PREFIX + 'version')) || 0;
+  // A save from a newer build is left alone.
+  if (version >= SAVE_VERSION) return;
+  for (; version < SAVE_VERSION; version++) MIGRATIONS[version]();
+  localStorage.setItem(PREFIX + 'version', String(SAVE_VERSION));
+}
+
+// A damaged entry reads as missing instead of stopping the game from loading.
+function readJson(key) {
+  const raw = localStorage.getItem(PREFIX + key);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    console.warn(`Ignoring unreadable save entry: ${PREFIX + key}`);
+    return null;
+  }
+}
+
 export function getFlag(name) {
   return localStorage.getItem(PREFIX + name) === '1';
 }
@@ -17,8 +46,7 @@ export function saveCharacter(character) {
 }
 
 export function loadCharacter() {
-  const raw = localStorage.getItem(PREFIX + 'character');
-  return raw ? JSON.parse(raw) : null;
+  return readJson('character');
 }
 
 export function addItemToInventory(itemIndex, itemName) {
@@ -59,8 +87,7 @@ export function saveProgress(state) {
 }
 
 export function loadProgress() {
-  const raw = localStorage.getItem(PREFIX + 'progress');
-  return raw ? JSON.parse(raw) : null;
+  return readJson('progress');
 }
 
 export function clearProgress() {
@@ -74,8 +101,7 @@ export function saveQuestState(state) {
 }
 
 export function loadQuestState() {
-  const raw = localStorage.getItem(PREFIX + 'quest');
-  return raw ? JSON.parse(raw) : null;
+  return readJson('quest');
 }
 
 // Difficulty setting — not from the original (no such system exists in
