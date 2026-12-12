@@ -41,7 +41,8 @@ OpenDawnstar is an open-source reimplementation of **The Elder Scrolls Travels: 
 | 🟡 | Traitor mystery | simplified, with new clue text |
 | 🟡 | World layout | champions and dungeon links differ from the original |
 | ⬜ | Final boss and ending | |
-| ⬜ | Phone layout and gamepad | |
+| ⬜ | Phone layout | |
+| ⬜ | Windows download | |
 
 ## Controls
 

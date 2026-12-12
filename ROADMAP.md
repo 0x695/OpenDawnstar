@@ -1,16 +1,17 @@
 # OpenDawnstar roadmap
 
+OpenDawnstar ships in two forms: the **web** game and a **Windows** release.
+
 | Phase | Goal | Done when |
 |---|---|---|
 | 1. Faithful | Fix everything; gameplay matches the 2003 original 1:1 | A full playthrough behaves like the original, start to victory |
-| 2. QoL 2026 | Make it comfortable to play today, without changing the rules | Plays well on phone, desktop and gamepad |
-| 3. Remaster | Same game, rebuilt presentation | New visuals and audio on top of the Phase 1 rules |
+| 2. QoL 2026 | Make it comfortable to play today, without changing the rules | Plays well in a browser, including on phones |
+| 3. Windows release | The same game as a download | A Windows build is on GitHub Releases |
 
-Phases run in order. Phase 1 is the reference that Phases 2 and 3 are
+Phases run in order. Phase 1 is the reference that the later phases are
 checked against.
 
-[Native versions](#platforms) follow: Android first, then Windows, Linux
-and Steam Deck.
+Not planned: a remake or remaster, and Android, Linux or Steam Deck builds.
 
 ---
 
@@ -97,7 +98,7 @@ Every item is optional or presentation-only. The "Original" setting keeps
 Phase 1 behaviour.
 
 **Controls**
-- [ ] Rebindable keys and gamepad support
+- [ ] Rebindable keys
 - [ ] Better touch layout, with swipe to move and turn
 
 **Interface**
@@ -126,61 +127,19 @@ Phase 1 behaviour.
 
 ---
 
-## Phase 3: remake / remaster
+## Phase 3: Windows release
 
-Same rules and story, new presentation. Start with a prototype of one
-dungeon and decide on the direction before committing to the rest.
+The web version stays the main one. The Windows build wraps the same code,
+so there is only one game to maintain.
 
-**Decide first**
-- [ ] Remaster (sharper 2D, same grid view) or remake (real 3D)
-- [ ] Whether the renderer runs well on every [platform](#platforms)
-- [ ] Art source: new original art avoids depending on the game's assets
-
-**Presentation**
-- [ ] 3D or high-resolution renderer with smooth movement and turning
-- [ ] Lighting, fog, snow and ice effects
-- [ ] New monster, champion and item art with animations
-- [ ] Original music and ambient sound
-
-**Content (clearly separate from the original campaign)**
-- [ ] New dungeons and quests
-- [ ] Mod support
-
----
-
-## Platforms
-
-The browser version stays the main one. The others wrap the same code, so
-there is only one game to maintain.
-
-### Android (during or after Phase 2)
-
-Needs the Phase 2 touch layout and offline support.
-
-- [ ] Package as an APK (for example with Capacitor)
-- [ ] Full screen, back button, and pause/resume without losing progress
-- [ ] Save export and import, to move between browser and phone
-- [ ] Test on real phones and tablets
-- [ ] Publish APKs on GitHub Releases
-
-### Windows, Linux and Steam Deck (eventually)
-
-Needs the Phase 2 gamepad support.
-
-- [ ] Desktop builds for Windows and Linux (for example with Tauri or Electron)
-- [ ] Full screen and window scaling
-- [ ] Steam Deck: fully playable by controller at 1280×800, readable text,
-      on-screen keyboard for the character name
-- [ ] Linux package that is easy to add to Steam on the Deck (AppImage or
-      Flatpak)
-
-### Before publishing to any store
+- [ ] Package the web game for Windows (for example with Tauri or Electron)
+- [ ] Runs offline, with full screen and window scaling
+- [ ] Saves survive updates, and can be moved to and from the web version
+- [ ] Publish on GitHub Releases
 
 The sprites and data come from the original game and belong to their rights
-holders, so Google Play, Steam and similar stores are likely to reject or
-remove a build that includes them. A store release would need either
-original art and text, or an import step where players supply their own
-copy of the game.
+holders. A GitHub download avoids store review, but that doesn't change who
+owns them.
 
 ---
 
