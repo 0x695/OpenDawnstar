@@ -1,11 +1,12 @@
 import { setFlag, hasSavedGame, loadCharacter, loadProgress, saveDifficulty, loadDifficulty } from '../save.js';
 import { sfx, setMuted, isMuted } from '../audio.js';
-import { loadHelpSections } from '../data.js';
+import { loadCharData, loadHelpSections } from '../data.js';
 import { render } from '../session.js';
 import { enterCamp, resetRun, resumeGame, showDungeonSelect } from '../play.js';
 import { NEW_GAME_START, levelName } from '../sim/world.js';
 import { showClassSelect } from './creation.js';
-import { showInventory } from './options.js';
+import { showInventory } from './inventory.js';
+import { escapeHtml } from './ui.js';
 
 export function showWelcome() {
   render(`
@@ -88,7 +89,7 @@ export function showSettings() {
   document.getElementById('back').addEventListener('click', showMainMenu);
 }
 
-export function showContinue() {
+export async function showContinue() {
   if (!hasSavedGame()) {
     render(`
       <h1>Unavailable</h1>
@@ -98,13 +99,14 @@ export function showContinue() {
     document.getElementById('back').addEventListener('click', showMainMenu);
     return;
   }
+  const { classNames } = await loadCharData();
   resetRun(); // continue from what is stored, not from this page's last game
   const c = loadCharacter();
   const progress = loadProgress();
   const resumeLabel = progress ? `Resume in ${levelName(progress.level)}` : null;
   render(`
     <h1>Continue Game</h1>
-    <p class="sub">${c.name}, the ${c.className} &mdash; ${c.gold || 0} gold</p>
+    <p class="sub">${escapeHtml(c.name)}, the ${classNames[c.classIndex]} &mdash; ${c.gold} gold</p>
     <div class="btn-row" style="flex-direction:column;align-items:stretch">
       ${resumeLabel ? `<button class="btn" id="resume">${resumeLabel}</button>` : ''}
       <button class="btn ${resumeLabel ? 'secondary' : ''}" id="enter">${resumeLabel ? 'Start from Dawnstar' : 'Enter Dawnstar'}</button>

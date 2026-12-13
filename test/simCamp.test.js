@@ -28,8 +28,9 @@ function script(...values) {
 
 const makePlayer = (extra = {}) => ({
   level: 1, hp: 10, maxHp: 40, magicka: 0, maxMagicka: 30, fatigue: 5, maxFatigue: 65,
-  ailments: 0, safeCamping: false, increaseHarm: true, increaseArmor: true,
-  specialEncounterResolved: false, inventory: [1, -27, 96], ...extra,
+  ailments: 0, safeCamp: false, increaseHarm: true, increaseArmor: true,
+  specialEncounterResolved: false,
+  inventory: [{ id: 1 }, { id: 27, equipped: true }, { id: 96 }], ...extra,
 });
 const noCure = [100, 100, 100, 100, 100, 100];
 
@@ -86,7 +87,7 @@ test('a disturbance gives two thirds and a monster of the level tier', () => {
 });
 
 test('the roamer needs character level 4 and overrides Safe Camping', () => {
-  const context = setup(2, { level: 4, safeCamping: true });
+  const context = setup(2, { level: 4, safeCamp: true });
   const camp = createCamp();
   requestCamp(camp, context, script(1));
   assert.equal(camp.mode, 'roamer');
@@ -97,7 +98,7 @@ test('the roamer needs character level 4 and overrides Safe Camping', () => {
 
 test('Safe Camping and the camp level are never disturbed', () => {
   const safe = createCamp();
-  requestCamp(safe, setup(2, { safeCamping: true }), script());
+  requestCamp(safe, setup(2, { safeCamp: true }), script());
   assert.equal(safe.mode, 'safe');
 
   const context = setup(1, { level: 9 });
@@ -111,7 +112,7 @@ test('rest may use up the Safe Camping item and cure ailments', () => {
   const player = makePlayer({ ailments: 0xFF });
   const result = rest(player, false, script(10, 25, 26, 1, 100, 100, 1));
   assert.equal(result.lostSafeCamping, true);
-  assert.deepEqual(player.inventory, [1, -27]);
+  assert.deepEqual(player.inventory.map((e) => e.id), [1, 27]);
   assert.deepEqual(result.cured, [1, 3, 8]);
   assert.equal(player.ailments, 0xFF & ~0b10000101);
   // Winter Worn was active: three quarters of the missing 30, 30 and 60.

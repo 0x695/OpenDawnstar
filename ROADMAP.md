@@ -53,17 +53,17 @@ The original runs on a 4 ticks per second clock; ours is turn-based.
 - [x] Strafing
 - [x] Fatigue: spent by each step, regained over time
 - [x] Camping to rest, with ambushes
-- [ ] See monsters, chests and bags at middle and far distance (bags arrive with 1.4)
+- [x] See monsters, chests and bags at middle and far distance
 
 ### 1.4 Character and items
 
-- [ ] All 25 spells (5 work today), including learning and readying them
-- [ ] Ailments (poison, blind and the rest) and timed effects
-- [ ] Level-up with a choice of attributes (+3 / +2 / +1)
-- [ ] Inventory actions: equip, unequip, drop, use, learn
-- [ ] Pack size limit and dropped item bags
-- [ ] Original monster selection and loot tables
-- [ ] Selling at shops, and Jakar's special items
+- [x] All 25 spells (5 work today), including learning and readying them
+- [x] Ailments (poison, blind and the rest) and timed effects
+- [x] Level-up with a choice of attributes (+3 / +2 / +1)
+- [x] Inventory actions: equip, unequip, drop, use, learn
+- [x] Pack size limit and dropped item bags
+- [x] Original monster selection and loot tables
+- [x] Selling at shops, and Jakar's special items
 
 ### 1.5 Quest and ending
 

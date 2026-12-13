@@ -13,67 +13,52 @@
 // }
 // One request is consumed per tick; the rest wait in state.pending.
 
+import { SKILL_ATTRIBUTE, gainSkillExp } from './advance.js';
 import {
-  FINAL_BOSS_TYPE, ROAMER_TYPE, createCamp, requestCamp, tickAmbushSecond, tickCamp,
+  FINAL_BOSS_TYPE, ROAMER_TYPE, createCamp, requestCamp, spawnMonsterNear, tickAmbushSecond, tickCamp,
 } from './camp.js';
+import { attackReady, playerAttack } from './combat.js';
 import {
-  attackReady, healOnKill, playerAttack, weaponSkillIndex,
-} from './combat.js';
+  activeEffects, clearEffectsOnDeath, effectiveHp, healOnKill, noteAttack, tickSecond,
+} from './effects.js';
 import { canMove, regenFatigue, spendStep } from './fatigue.js';
+import { equippedGear, removeDaedricWeapon, stripOnDeath, useItem } from './inventory.js';
+import { monsterDrop, openChest, pickUpBag } from './loot.js';
+import { SPELL_COOLDOWN_MS, castRefusal, castSpell, cycleSpell, isOffensive } from './magic.js';
 import {
   ALWAYS, MESSAGES, clearPopup, createPopup, namedMessage, showMessage, tickPopup,
 } from './messages.js';
 import { tickMonsters } from './monsterAI.js';
 import { computeVisibility } from './visibility.js';
 import {
-  CAMP_LEVEL, NPC, PORTAL, WALL, levelName, lookAhead, step as worldStep,
+  CAMP_LEVEL, NPC, PORTAL, RETURN_POINT, WALL, levelName, lookAhead, step as worldStep,
 } from './world.js';
-import {
-  castDaedricWeapon, castDamage, castFrenzy, castHeal, castParalyze,
-} from '../spells.js';
-import { tickSpellDurations } from '../spellEffects.js';
-import { gainSkill } from '../skillProgression.js';
 
 export const TICK_MS = 250;
-export const SPELL_COOLDOWN_MS = 500;
-// The spells that do something so far.
-export const CASTABLE_SPELLS = [1, 6, 11, 16, 21];
-const SELF_SPELL = 1; // spell column `d`
-const PARALYZE_MS_PER_TURN = 1000; // one of the monster's attack periods
+const END = 5; // attribute index
 
-// player: the character in play (hp, magicka, fatigue, skillPairs,
-// spellDurations, knownSpellIds, ...). equipped: six { type, value } or null.
-// spells: spellsin.json. damageScale: the difficulty multiplier.
-// inventory: carried item ids (1-based), which resting may shorten.
-// ambush: createAmbush() from camp.js while the waves are running, else null.
-export function createSim({
-  world, player, pos, mark = null, equipped, endurance, spells, damageScale = 1,
-  inventory = [], ambush = null,
-}) {
+// player: the record of docs/spec/state.md; everything about the character is
+// read from and written to it. ambush: createAmbush() from camp.js while the
+// waves are running, else null. damageScale: the difficulty multiplier.
+export function createSim({ world, player, pos, ambush = null, damageScale = 1 }) {
   return {
-    world, player, pos, mark, equipped, endurance, spells, damageScale,
-    inventory, ambush, camp: createCamp(),
+    world, player, pos, ambush, damageScale, camp: createCamp(),
     now: 0, popup: createPopup(), pending: {}, dead: false,
     attackAt: -Infinity, castAt: -Infinity, secondMs: 0,
   };
 }
 
-export function castableSpells(player) {
-  return CASTABLE_SPELLS.filter((id) => player.knownSpellIds.includes(id));
-}
-
+// The spell a cast would use: the readied one, else the first one known.
 export function readiedSpell(player) {
-  const known = castableSpells(player);
-  return known.includes(player.readiedSpell) ? player.readiedSpell : known[0] ?? null;
+  if (player.knownSpellIds.includes(player.readiedSpell)) return player.readiedSpell;
+  return player.knownSpellIds.length ? Math.min(...player.knownSpellIds) : null;
 }
 
 const turned = (facing, delta) => ((facing - 1 + delta + 4) % 4) + 1;
 
-// The shape sim/combat.js and sim/fatigue.js work on; settle() writes it back.
+// The shape sim/combat.js works on; settle() writes it back.
 function fighterOf(state) {
   const p = state.player;
-  const effects = {};
-  (p.spellDurations || []).forEach((left, i) => { if (left) effects[i + 1] = left; });
   return {
     x: state.pos.x,
     y: state.pos.y,
@@ -81,45 +66,43 @@ function fighterOf(state) {
     maxHp: p.maxHp,
     fatigue: p.fatigue,
     maxFatigue: p.maxFatigue,
-    endurance: state.endurance,
-    // Ailments a monster inflicts are not kept: nothing can cure them yet.
-    ailments: p.ailments || 0,
-    effects,
+    endurance: p.attrs[END],
+    enduranceBonus: p.attrBonus[END],
+    ailments: p.ailments,
+    effects: activeEffects(p),
     increaseHarm: p.increaseHarm,
     increaseArmor: p.increaseArmor,
     starFrost: p.starFrost,
-    skills: p.skillPairs.map(([rank, bonus]) => ({ rank, bonus })),
-    equipped: state.equipped,
+    skills: p.skillPairs.map(([rank, bonus], i) => (
+      { rank, bonus, attrBonus: p.attrBonus[SKILL_ATTRIBUTE[i]] })),
+    equipped: equippedGear(p, state.world.data.items),
   };
 }
 
 function settle(state, fighter) {
   const p = state.player;
-  p.hp = fighter.hp;
+  p.hp = Math.max(fighter.hp, 0);
   p.fatigue = fighter.fatigue;
-  for (const [id, left] of Object.entries(fighter.effects)) p.spellDurations[id - 1] = left;
+  p.ailments = fighter.ailments;
+  // A blow can drop an effect (Righteousness, Harm Armor, Blood Spirit).
+  for (const [id, left] of Object.entries(fighter.effects)) {
+    if (!left) p.spellDurations[id - 1] = 0;
+  }
 }
 
 function train(state, skill, events) {
   if (skill === null || skill === undefined) return;
-  report(state, gainSkill(state.player.skillPairs, skill, 1, state.player), events);
-}
-
-function report(state, progress, events) {
-  if (progress.charLeveledUp) {
-    showMessage(state.popup, namedMessage(`Level ${state.player.level}!`, ALWAYS));
-    events.push({ type: 'levelUp' });
-  } else if (progress.skillLeveledUp) events.push({ type: 'skillUp' });
+  if (gainSkillExp(state.player, skill, 1).skillUps) events.push({ type: 'skillUp' });
 }
 
 const statsOf = (state, monster) => state.world.data.monsters[monster.type - 1].stats;
 
-function slay(state, monster, events) {
+// levelId: the level the monster stands on, which may be across a border.
+function slay(state, monster, levelId, roll, events) {
   monster.hp = 0;
   monster.alive = false;
-  const fighter = fighterOf(state);
-  healOnKill(fighter);
-  settle(state, fighter);
+  healOnKill(state.player);
+  monsterDrop(state.world, levelId, monster, roll);
   showMessage(state.popup, MESSAGES.creatureDead);
   events.push({ type: 'monsterDied', monster });
   if (monster.type === ROAMER_TYPE) state.player.specialEncounterResolved = true;
@@ -129,28 +112,16 @@ function slay(state, monster, events) {
 function monsterTick(state, elapsedMs, roll, events) {
   const { world, pos } = state;
   const level = world.level(pos.level);
-  const living = level.monsters.filter((m) => m.alive);
-  const before = state.now;
-
-  // A paralysed monster neither steps nor winds up.
-  for (const m of living) {
-    if (m.paralyzedUntil > before) {
-      m.moveCooldown = 1;
-      m.aiPhase = 1;
-      m.stamp = before;
-    }
-  }
-
   const fighter = fighterOf(state);
   const clock = {
-    now: before,
+    now: state.now,
     player: fighter,
     level: {
       width: level.size,
       height: level.size,
       isOpen: (x, y) => !(level.tiles[x][y] & (WALL | NPC | PORTAL)),
       stairDirs: [1, 2, 3, 4].filter((dir) => world.data.geom[pos.level - 1][dir - 1] >= 0),
-      monsters: living,
+      monsters: level.monsters.filter((m) => m.alive),
     },
   };
   const stats = world.data.monsters.map((m) => m.stats);
@@ -162,11 +133,21 @@ function monsterTick(state, elapsedMs, roll, events) {
   for (const blow of result.attacks) {
     const damage = blow.damage > 0 ? Math.max(1, Math.round(blow.damage * state.damageScale)) : 0;
     hp = Math.max(hp - damage, 0);
-    events.push({ type: 'monsterAttack', monster: blow.monster, outcome: blow.outcome, damage });
+    events.push({
+      type: 'monsterAttack', monster: blow.monster, outcome: blow.outcome, damage, ailment: blow.ailment,
+    });
   }
   fighter.hp = hp;
   settle(state, fighter);
   for (const blow of result.attacks) train(state, blow.skillGain, events);
+
+  // Snow Mirage.
+  const spawned = [];
+  for (let i = 0; i < result.spawnMonsters; i++) {
+    const monster = spawnMonsterNear(world, pos, null, roll);
+    if (monster) spawned.push(monster);
+  }
+  if (spawned.length) events.push({ type: 'spawned', monsters: spawned });
 
   if (result.moved) events.push({ type: 'monsterMoved' });
   if (result.attacked) showMessage(state.popup, MESSAGES.creatureAttacks);
@@ -199,24 +180,26 @@ function startCamp(state, roll) {
 
 // Returns whether the player is still camping.
 function campTick(state, elapsedMs, roll, events) {
-  const { world, pos, player, inventory } = state;
-  const carried = inventory.length;
-  player.inventory = inventory;
+  const { world, pos, player } = state;
+  const carried = player.inventory.length;
   const result = tickCamp(state.camp, elapsedMs, { world, pos, player }, roll);
-  delete player.inventory;
   if (result.camping) return true;
-  if (inventory.length < carried) events.push({ type: 'safeCampingLost' });
+  if (player.inventory.length < carried) events.push({ type: 'safeCampingLost' });
   events.push({ type: 'camped', outcome: result.outcome, monsters: result.monsters });
   showMessage(state.popup, result.message);
   return false;
 }
 
-// Spell durations and ambush waves. These run while camping too.
+// Spell durations, ailment damage and ambush waves. These run while camping too.
 function secondTick(state, elapsedMs, roll, events) {
   state.secondMs += elapsedMs;
   if (state.secondMs < 1000) return;
   state.secondMs -= 1000;
-  if (tickSpellDurations(state.player).includes(6)) events.push({ type: 'daedricExpired' });
+  const { player } = state;
+  const { hp, magicka } = player;
+  const { expired } = tickSecond(player);
+  if (player.hp !== hp || player.magicka !== magicka) events.push({ type: 'drained' });
+  if (expired.length) events.push({ type: 'expired', effects: expired });
   if (!state.ambush) return;
   // The waves strike Dawnstar wherever the player is.
   const wave = tickAmbushSecond(state.ambush, {
@@ -233,99 +216,111 @@ function secondTick(state, elapsedMs, roll, events) {
   }
 }
 
+// Death costs what is not worn (gifts are spared) and ends every effect. The
+// player is left healed at the return point, ready for when the game goes on.
+function die(state, events) {
+  const { player } = state;
+  removeDaedricWeapon(player);
+  clearEffectsOnDeath(player);
+  const lost = stripOnDeath(player, state.world.data.items, { keepGifts: true }).length;
+  player.hp = player.maxHp;
+  player.magicka = player.maxMagicka;
+  player.fatigue = player.maxFatigue;
+  state.pos = { ...RETURN_POINT };
+  state.camp = createCamp();
+  state.dead = true;
+  state.pending = {};
+  clearPopup(state.popup);
+  events.push({ type: 'death', lost });
+}
+
+// Returns whether the game has ended for this tick.
+function checkDeath(state, events) {
+  if (!state.dead && effectiveHp(state.player) <= 0) die(state, events);
+  return state.dead;
+}
+
+function openChestAt(state, at, chest, events) {
+  const result = openChest(state.world, state.player, at.level, chest);
+  if (!result) return;
+  showMessage(state.popup, result.message);
+  events.push({ type: 'chestOpened', chest, found: result.found });
+}
+
 function interact(state, events) {
-  const { monster, chest, npc } = lookAhead(state.world, state.pos);
-  if (!monster && (chest || npc)) events.push({ type: 'interact', chest, npc: chest ? undefined : npc });
+  const { at, monster, chest, npc } = lookAhead(state.world, state.pos);
+  if (monster) return false;
+  if (chest) openChestAt(state, at, chest, events);
+  else if (npc) events.push({ type: 'interact', npc });
   return false;
 }
 
 function attack(state, roll, events) {
-  const { monster } = lookAhead(state.world, state.pos);
+  const { at, monster } = lookAhead(state.world, state.pos);
   if (!monster || !attackReady(state.now - state.attackAt)) return false;
   state.attackAt = state.now;
 
+  noteAttack(state.player);
   const fighter = fighterOf(state);
   const result = playerAttack(fighter, monster, statsOf(state, monster), roll);
-  const skill = result.outcome >= 2 ? result.skillGain ?? weaponSkillIndex(fighter) : null;
   settle(state, fighter);
   events.push({ type: 'attack', monster, outcome: result.outcome, damage: result.damage });
-  train(state, skill, events);
-  if (monster.hp <= 0) slay(state, monster, events);
+  train(state, result.skillGain, events);
+  if (monster.hp <= 0) slay(state, monster, at.level, roll, events);
   return true;
 }
 
-function cycleSpell(state) {
-  const known = castableSpells(state.player);
-  if (!known.length) {
-    showMessage(state.popup, MESSAGES.noSpells);
-    return false;
-  }
-  const next = known[(known.indexOf(readiedSpell(state.player)) + 1) % known.length];
-  state.player.readiedSpell = next;
-  showMessage(state.popup, namedMessage(state.spells[next - 1].name, ALWAYS));
+function cycle(state) {
+  const { player } = state;
+  player.readiedSpell = readiedSpell(player);
+  const next = cycleSpell(player);
+  if (next === null) showMessage(state.popup, MESSAGES.noSpells);
+  else showMessage(state.popup, namedMessage(state.world.data.spells[next - 1].name, ALWAYS));
   return false;
 }
 
 function cast(state, roll, events) {
-  const player = state.player;
+  const { player } = state;
+  const { spells, items } = state.world.data;
   const id = readiedSpell(player);
   if (id === null) {
     showMessage(state.popup, MESSAGES.noSpells);
     return false;
   }
-  const spell = state.spells[id - 1];
-  if (spell.e > player.magicka) {
+  if (castRefusal(player, id, spells)) {
     showMessage(state.popup, MESSAGES.notEnoughMagicka);
     return false;
   }
   if (state.now - state.castAt < SPELL_COOLDOWN_MS) return false;
   state.castAt = state.now;
 
-  const { monster } = lookAhead(state.world, state.pos);
-  if (spell.d !== SELF_SPELL && !monster) {
+  const offensive = isOffensive(spells[id - 1]);
+  const ahead = offensive ? lookAhead(state.world, state.pos) : {};
+  const { monster } = ahead;
+  const result = castSpell(
+    player, id, { spells, items, monster, row: monster && statsOf(state, monster) }, roll);
+  if (!result.cast) {
     showMessage(state.popup, MESSAGES.noMonster);
     return true;
   }
-
-  const skills = player.skillPairs;
-  let result;
-  let success;
-  if (id === 11) {
-    result = castDamage(player, monster, statsOf(state, monster), skills, spell, roll);
-    success = result.hit;
-  } else if (id === 16) {
-    const held = monster.paralyzedTurns || 0;
-    result = castParalyze(player, monster, statsOf(state, monster), skills, spell, roll);
-    success = result.turns > 0;
-    monster.paralyzedTurns = held; // real time counts it in milliseconds instead
-    if (success) monster.paralyzedUntil = state.now + result.turns * PARALYZE_MS_PER_TURN;
-  } else if (id === 21) {
-    result = castHeal(player, skills, spell, roll);
-    success = result.healed > 0;
-  } else if (id === 1) {
-    result = castFrenzy(player, skills, spell, roll);
-    success = result.buffed;
-  } else {
-    result = castDaedricWeapon(player, skills, spell, roll);
-    success = result.grantItem;
-    if (success) events.push({ type: 'daedricConjured' });
-  }
-  events.push({ type: 'cast', spellId: id, success, offensive: spell.d !== SELF_SPELL });
-  report(state, result, events);
-  if (monster && monster.hp <= 0) slay(state, monster, events);
+  events.push({ type: 'cast', spellId: id, offensive, outcome: result.outcome });
+  if (result.skillUps) events.push({ type: 'skillUp' });
+  if (result.killed) slay(state, monster, ahead.at.level, roll, events);
   return true;
 }
 
 function arrive(state, result, events) {
   const from = state.pos.level;
-  if (result.kind === 'portal') state.mark = result.mark;
+  if (result.kind === 'portal') state.player.warpMark = result.mark;
   state.pos = result.pos;
-  const fighter = fighterOf(state);
-  spendStep(fighter);
-  settle(state, fighter);
+  spendStep(state.player);
   const changedLevel = from !== result.pos.level;
   if (changedLevel) showMessage(state.popup, namedMessage(levelName(result.pos.level)));
   events.push({ type: 'moved', changedLevel, portal: result.kind === 'portal' });
+
+  const { picked, message } = pickUpBag(state.world, state.player, state.pos);
+  if (message) showMessage(state.popup, message);
+  if (picked.length) events.push({ type: 'pickedUp', picked });
 }
 
 function move(state, request, events) {
@@ -357,9 +352,10 @@ function move(state, request, events) {
   if (result.kind === 'move' || result.kind === 'portal') arrive(state, result, events);
   else {
     // Walking into a chest or a person opens it.
-    if (result.kind === 'chest' || result.kind === 'npc') {
-      events.push({ type: 'interact', chest: result.chest, npc: result.npc });
+    if (result.kind === 'chest') {
+      openChestAt(state, lookAhead(state.world, state.pos, dir).at, result.chest, events);
     }
+    if (result.kind === 'npc') events.push({ type: 'interact', npc: result.npc });
     if (typeof request === 'number') events.push({ type: 'moved', changedLevel: false, portal: false });
   }
   return true;
@@ -375,28 +371,54 @@ function takeRequest(state, roll, events) {
   if (take('camp')) return startCamp(state, roll);
   if (take('interact')) return interact(state, events);
   if (take('cast')) return cast(state, roll, events);
-  if (take('cycle')) return cycleSpell(state);
+  if (take('cycle')) return cycle(state);
   if (take('attack')) return attack(state, roll, events);
   const request = take('move');
   return request ? move(state, request, events) : false;
 }
 
+// Using an item from the pack, between ticks. Returns null if it cannot be
+// used, else { id, consumed, events }, with the events of a killing rune
+// included. A Warp Rune moves state.pos.
+export function useInventoryItem(state, slot, roll) {
+  const { world, player, pos } = state;
+  const { at, monster } = lookAhead(world, pos);
+  const result = useItem(player, slot, world.data.items, {
+    roll, pos, monster, monsters: world.data.monsters,
+  });
+  if (!result) return null;
+  const events = [];
+  for (const event of result.events) {
+    events.push(event);
+    if (event.type === 'warp') {
+      state.pos = { ...event.pos };
+      state.camp = createCamp();
+    } else if (event.type === 'monsterKilled') slay(state, event.monster, at.level, roll, events);
+  }
+  return { ...result, events };
+}
+
 // Advances the game by one tick and returns what happened, in order:
 //   moved { changedLevel, portal }   the player stepped or turned
 //   monsterMoved
-//   monsterAttack { monster, outcome, damage }   outcome 0 is a miss
+//   monsterAttack { monster, outcome, damage, ailment }   outcome 0 is a miss
 //   attack { monster, outcome, damage }
-//   cast { spellId, success, offensive }
+//   cast { spellId, offensive, outcome }
 //   monsterDied { monster }
-//   interact { chest } or { npc }    the caller opens that screen
-//   daedricConjured, daedricExpired  the caller adds or removes the blade
-//   skillUp, levelUp
+//   spawned { monsters }             Snow Mirage
+//   chestOpened { chest, found }     found is null with a full pack
+//   pickedUp { picked }              items taken from a bag
+//   interact { npc }                 the caller opens that screen
+//   skillUp
 //   camped { outcome, monsters }     rest ended: 'complete' or 'disturbed'
-//   safeCampingLost                  the caller removes one Camp Ward
+//   safeCampingLost                  a Camp Ward wore out
+//   drained                          an ailment changed HP or magicka
+//   expired { effects }              spell timers that ran out
 //   ambush { monsters }              a wave arrived
 //   victory                          the final boss died
 //   overrun                          too many attackers; nothing more happens
-//   death                            nothing more happens after this
+//   death { lost }                   nothing more happens after this
+//   levelUp                          last; repeats until the choice is made
 export function step(state, requests, elapsedMs, roll) {
   const events = [];
   if (state.dead) return events;
@@ -407,6 +429,7 @@ export function step(state, requests, elapsedMs, roll) {
       queue(state, requests);
       delete state.pending.camp;
       secondTick(state, elapsedMs, roll, events);
+      checkDeath(state, events);
       tickPopup(state.popup, elapsedMs);
       return events;
     }
@@ -421,20 +444,14 @@ export function step(state, requests, elapsedMs, roll) {
   const acted = takeRequest(state, roll, events);
   if (heldMove) state.pending.move = heldMove;
 
-  if (state.player.hp <= 0) {
-    state.dead = true;
-    state.pending = {};
-    clearPopup(state.popup);
-    events.push({ type: 'death' });
-    return events;
-  }
+  if (checkDeath(state, events)) return events;
 
   const fighter = fighterOf(state);
   regenFatigue(fighter, elapsedMs, acted);
   settle(state, fighter);
 
   secondTick(state, elapsedMs, roll, events);
-  if (state.dead) return events;
+  if (checkDeath(state, events)) return events;
 
   tickPopup(state.popup, elapsedMs);
   // The name of whoever is ahead comes back whenever the popup is free.
@@ -443,5 +460,6 @@ export function step(state, requests, elapsedMs, roll) {
     const ahead = monster ?? npc;
     if (ahead) showMessage(state.popup, namedMessage(ahead.name));
   }
+  if (state.player.levelUpPending) events.push({ type: 'levelUp' });
   return events;
 }

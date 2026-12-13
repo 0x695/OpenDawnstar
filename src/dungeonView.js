@@ -2,7 +2,8 @@
 // Deliberately simple/clean rather than a replica of the original's
 // first-person corridor-view renderer (see PORT_NOTES.md for why).
 
-import { WALL, MONSTER, PORTAL, CHEST, NPC, FACING_DELTA, flagsAt, levelName } from './sim/world.js';
+import { WALL, MONSTER, BAG, PORTAL, CHEST, NPC, FACING_DELTA, flagsAt, levelName } from './sim/world.js';
+import { effectiveFatigue, effectiveHp, effectiveMagicka, isBlind } from './sim/effects.js';
 import { actionKeys, bindControls } from './controls.js';
 import { readiedSpell } from './sim/step.js';
 
@@ -12,6 +13,7 @@ function colorOf(flags) {
   if (flags & WALL) return '#0a0806';
   if (flags & MONSTER) return '#8a2f2f';
   if (flags & CHEST) return '#b8952f';
+  if (flags & BAG) return '#8a6a3a';
   if (flags & NPC) return '#c9a15a';
   if (flags & PORTAL) return '#4a2f8a';
   return '#3a2f22'; // floor
@@ -23,7 +25,7 @@ export function mountDungeonView(container, opts) {
   container.innerHTML = `
     <div class="screen">
       <h1 id="dg-title"></h1>
-      <p class="sub" style="opacity:.65">Arrow keys / WASD to move. Face a red tile and press Space or 1 to attack, 3 or F to cast, 5 or R to change spell, 0 or C to camp. Walk into gold tiles for loot.</p>
+      <p class="sub" style="opacity:.65">Arrow keys / WASD to move. Face a red tile and press Space or 1 to attack, 3 or F to cast, 5 or R to change spell, 0 or C to camp. Walk into gold tiles for chests, and over brown ones for dropped items.</p>
       <canvas id="dg-canvas" style="width:100%;image-rendering:pixelated;border:1px solid #4a3c28;display:block;margin:0 auto;"></canvas>
       <div class="hud-line" id="dg-status"></div>
       <div class="touch-pad">
@@ -52,9 +54,11 @@ export function mountDungeonView(container, opts) {
       canvas.width = canvas.height = size * TILE;
       canvas.style.maxWidth = `${size * TILE}px`;
     }
+    // Blind: the map shows nothing but where you stand.
+    const blind = isBlind(sim.player);
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        ctx.fillStyle = colorOf(flagsAt(world, player.level, x, y));
+        ctx.fillStyle = blind ? '#000' : colorOf(flagsAt(world, player.level, x, y));
         ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
       }
     }
@@ -82,9 +86,10 @@ export function mountDungeonView(container, opts) {
     const p = sim.player;
     const id = readiedSpell(p);
     const parts = [
-      `HP ${p.hp}/${p.maxHp}`, `MP ${p.magicka}/${p.maxMagicka}`, `Fatigue ${p.fatigue}/${p.maxFatigue}`,
+      `HP ${effectiveHp(p)}/${p.maxHp}`, `MP ${effectiveMagicka(p)}/${p.maxMagicka}`,
+      `Fatigue ${effectiveFatigue(p)}/${p.maxFatigue}`,
     ];
-    if (id) parts.push(sim.spells[id - 1].name);
+    if (id) parts.push(world.data.spells[id - 1].name);
     if (sim.popup.lines) parts.push(sim.popup.lines.join(' ').trim());
     container.querySelector('#dg-status').textContent = parts.join(' \u00b7 ');
   }

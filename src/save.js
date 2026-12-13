@@ -1,12 +1,16 @@
 // Minimal shim for javax.microedition.rms.RecordStore, backed by localStorage.
-// Mirrors the two things the original game used it for at this stage:
-// the "elder_firsttime" flag and a simple character record.
+//
+// `character` is the player record of docs/spec/state.md, the only copy of
+// everything about the character; `progress` is the world around it.
+
+import { SKILL_ATTRIBUTE } from './sim/advance.js';
+import { createPlayer } from './sim/player.js';
 
 const PREFIX = 'dawnstar_';
 
 // Bump SAVE_VERSION when the shape of anything stored below changes, and add
 // the step that upgrades the previous version to MIGRATIONS.
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 // MIGRATIONS[n] upgrades a version n save to version n + 1.
 const MIGRATIONS = [
@@ -27,13 +31,94 @@ const MIGRATIONS = [
       player: old.player,
     });
   },
+  // 2 -> 3: one player record. Before, `character` held name, class, gold and
+  // items, and `progress.player` held the rest. Applies to the manual save too.
+  ({ classStats }) => {
+    const character = readJson('character');
+    if (character) {
+      const next = upgradeToV3(character, readJson('progress'), classStats);
+      saveCharacter(next.character);
+      if (next.progress) saveProgress(next.progress);
+    }
+    const slot = readJson('slot');
+    if (slot && slot.character) {
+      const next = upgradeToV3(slot.character, slot.progress, classStats);
+      localStorage.setItem(PREFIX + 'slot', JSON.stringify({ ...slot, ...next }));
+    }
+  },
 ];
 
-export function migrateSaves() {
+const MAX_SLOTS = 24;
+const GIFT_IDS = [[52, 64, 1], [65, 76, 3], [77, 85, 5]]; // first, last, points
+const DAEDRIC_ID = 101;
+const giftPointsOf = (id) => GIFT_IDS.find(([first, last]) => id >= first && id <= last)?.[2] ?? 0;
+
+// Old inventory: [{ index (0-based), name }], with `equipped` a list of indexes
+// by slot. A worn item could be missing from the inventory (death removed it
+// there but left it worn), so worn items are collected first.
+function upgradeInventory(character, conjured) {
+  const carried = (character.inventory || []).map((it) => it.index + 1);
+  const worn = [];
+  for (const index of character.equipped || []) {
+    if (index === null || index === undefined) continue;
+    const at = carried.indexOf(index + 1);
+    if (at >= 0) carried.splice(at, 1);
+    worn.push(index + 1);
+  }
+  // Over the new 24 slot limit, gifts are kept before other carried items.
+  carried.sort((a, b) => Boolean(giftPointsOf(b)) - Boolean(giftPointsOf(a)));
+  return [...worn.map((id) => [id, true]), ...carried.map((id) => [id, false])]
+    // A conjured blade without a running spell would never go away.
+    .filter(([id]) => id !== DAEDRIC_ID || conjured)
+    .slice(0, MAX_SLOTS)
+    .map(([id, equipped], i) => ({ id, equipped, uid: i + 1, byte: 0 }));
+}
+
+// classStats: charin.json `classStats`. Attributes were not saved before, so
+// they come from the class table; maxima follow from them.
+function upgradeToV3(character, progress, classStats) {
+  // Already a player record.
+  if (character.skillPairs) return { character, progress };
+  const classIndex = classStats[character.classIndex] ? character.classIndex : 0;
+  const row = classStats[classIndex];
+  const player = createPlayer(character.name, row);
+  const old = progress?.player || {};
+
+  player.gold = character.gold ?? 0;
+  player.level = old.level ?? 1;
+  player.levelXp = old.levelXp ?? 0;
+  if (old.skillPairs) {
+    player.skillPairs = player.skillPairs.map(([rank, cap, xp], i) => {
+      const [r = rank, c = cap, x = xp] = old.skillPairs[i] || [];
+      // A rank gained since creation offers its attribute at the next level-up.
+      if (player.levelXp > 0 && r > rank) player.attrMarks[SKILL_ATTRIBUTE[i]] = true;
+      return [r, c, x];
+    });
+  }
+  // Current values; a character saved on the death screen wakes up healed.
+  for (const [stat, max] of [['hp', 'maxHp'], ['magicka', 'maxMagicka'], ['fatigue', 'maxFatigue']]) {
+    if (old[stat] !== undefined) player[stat] = Math.min(old[stat], player[max]);
+  }
+  if (player.hp <= 0) player.hp = player.maxHp;
+  if (old.spellDurations) player.spellDurations = player.spellDurations.map((_, i) => old.spellDurations[i] || 0);
+  if (old.readiedSpell) player.readiedSpell = old.readiedSpell;
+  player.starFrost = Boolean(old.starFrost);
+  player.specialEncounterResolved = Boolean(old.specialEncounterResolved);
+  player.warpMark = progress?.mark || null;
+  player.inventory = upgradeInventory(character, player.spellDurations[5] > 0);
+  player.giftPoints = player.inventory.reduce((sum, e) => sum + giftPointsOf(e.id), 0);
+
+  if (!progress) return { character: player, progress };
+  const { player: _, mark, ...world } = progress;
+  return { character: player, progress: world };
+}
+
+// data: { classStats } from charin.json, needed by the steps that build records.
+export function migrateSaves(data) {
   let version = Number(localStorage.getItem(PREFIX + 'version')) || 0;
   // A save from a newer build is left alone.
   if (version >= SAVE_VERSION) return;
-  for (; version < SAVE_VERSION; version++) MIGRATIONS[version]();
+  for (; version < SAVE_VERSION; version++) MIGRATIONS[version](data);
   localStorage.setItem(PREFIX + 'version', String(SAVE_VERSION));
 }
 
@@ -65,37 +150,13 @@ export function loadCharacter() {
   return readJson('character');
 }
 
-export function addItemToInventory(itemIndex, itemName) {
-  const c = loadCharacter();
-  if (!c) return;
-  c.inventory = c.inventory || []; // array of {index, name}
-  c.equipped = c.equipped || [null, null, null, null, null, null, null];
-  c.inventory.push({ index: itemIndex, name: itemName });
-  saveCharacter(c);
-}
-
-export function autoEquip(itemIndex, slot) {
-  const c = loadCharacter();
-  if (!c) return;
-  c.equipped = c.equipped || [null, null, null, null, null, null, null];
-  c.equipped[slot] = itemIndex; // replaces whatever was there, matching the original's auto-equip-on-pickup
-  saveCharacter(c);
-}
-
-export function addGold(amount) {
-  const c = loadCharacter();
-  if (!c) return;
-  c.gold = (c.gold || 0) + amount;
-  saveCharacter(c);
-}
-
 export function hasSavedGame() {
   return !!localStorage.getItem(PREFIX + 'character');
 }
 
-// Progress: position, camp portal mark, player vitals and skills, and per level
-// which monsters are dead and which chests are opened. Layouts are not saved:
-// they are regenerated from their seeds and these changes re-applied.
+// Progress: position, the running ambush, and per level which monsters are
+// dead, which chests are opened and what lies on the floor. Layouts are not
+// saved: they are regenerated from their seeds and these changes re-applied.
 export function saveProgress(state) {
   localStorage.setItem(PREFIX + 'progress', JSON.stringify(state));
 }

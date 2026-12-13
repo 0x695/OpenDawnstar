@@ -61,7 +61,7 @@ export function createStats(row) {
 // levelUp is true only on the gain that makes a level-up pending.
 export function gainSkillExp(player, skillIndex, amount = 1) {
   const result = { skillUps: 0, levelUp: false };
-  if (!(skillIndex >= 0 && skillIndex < SKILL_COUNT)) return result;
+  if (!Number.isInteger(skillIndex) || skillIndex < 0 || skillIndex >= SKILL_COUNT) return result;
   const skill = player.skillPairs[skillIndex];
   skill[2] = (skill[2] ?? 0) + amount;
   while (skill[2] > SKILL_XP_PER_RANK) {

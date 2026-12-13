@@ -9,9 +9,9 @@
 //   level,                                   // character level, not dungeon level
 //   hp, maxHp, magicka, maxMagicka, fatigue, maxFatigue,
 //   ailments,                                // bit (id - 1) per ailment
-//   safeCamping, increaseHarm, increaseArmor,
+//   safeCamp, increaseHarm, increaseArmor,
 //   specialEncounterResolved,                // type 41 dealt with, or ambush begun
-//   inventory,                               // item ids, negative = equipped; optional
+//   inventory,                               // [{ id, ... }], 1-based ids; optional
 // }
 // camp   = { mode: null | 'resting' | 'safe' | 'roamer', elapsedMs }
 // ambush = { seconds, correct }              // correct: the traitor was named
@@ -30,7 +30,7 @@ export const ROAMER_TYPE = 41;
 export const FINAL_BOSS_TYPE = 42;
 export const AMBUSH_MONSTER_LIMIT = 5;
 
-const SAFE_CAMPING_ITEM = 96;
+const CAMP_WARD_ITEM = 96;
 const AILMENT_WINTER_WORN = 8;
 const AILMENTS_REST_CANNOT_CURE = [4, 5];
 
@@ -100,11 +100,11 @@ export function rest(player, disturbed, roll) {
   }
   player.increaseHarm = false;
   player.increaseArmor = false;
-  player.safeCamping = false;
+  player.safeCamp = false;
 
   let lostSafeCamping = false;
   if (roll(100) <= 10) {
-    const slot = player.inventory?.findIndex((id) => Math.abs(id) === SAFE_CAMPING_ITEM) ?? -1;
+    const slot = player.inventory?.findIndex((e) => e.id === CAMP_WARD_ITEM) ?? -1;
     if (slot >= 0) {
       player.inventory.splice(slot, 1);
       lostSafeCamping = true;
@@ -128,7 +128,7 @@ export const createCamp = () => ({ mode: null, elapsedMs: 0 });
 // Returns { started, message }.
 export function requestCamp(camp, { player, pos, monsterInView }, roll) {
   if (monsterInView) return { started: false, message: MESSAGES.cannotCamp };
-  let mode = player.safeCamping ? 'safe' : 'resting';
+  let mode = player.safeCamp ? 'safe' : 'resting';
   // The roll is made even in the camp level, which then overrides it.
   if (!player.specialEncounterResolved && player.level > 3 && roll(10) === 1) mode = 'roamer';
   if (pos.level === CAMP_LEVEL) mode = 'safe';

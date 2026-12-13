@@ -21,14 +21,16 @@ import { MONSTER_O_FILES, blitFrame, loadMonsterSprites } from './monsterSprites
 import { actionKeys, bindControls } from './controls.js';
 import { readiedSpell } from './sim/step.js';
 import { computeVisibility } from './sim/visibility.js';
+import { effectiveFatigue, effectiveHp, effectiveMagicka, isBlind, isThirsting } from './sim/effects.js';
 import {
-  CAMP_LEVEL, WALL, MONSTER, PORTAL, CHEST, NPC, GATE, levelName, viewFlags,
+  CAMP_LEVEL, WALL, MONSTER, BAG, PORTAL, CHEST, NPC, GATE, levelName, viewFlags,
 } from './sim/world.js';
 
 const VIEW_W = 180;   // 10 columns x 18px
 const VIEW_H = 176;   // matches wallsr.png/wallsi.png height
 const PANEL_H = 52;   // matches panel.png height
 const CANVAS_H = VIEW_H + PANEL_H;
+const CEILING_H = 56; // how far down the floor art's ceiling and horizon reach
 
 function loadImage(src) {
   return new Promise((resolve) => {
@@ -188,17 +190,12 @@ export function mountFirstPersonView(container, opts) {
       return;
     }
 
-    const floorImg = player.level === CAMP_LEVEL ? art.floor : art.floorIce;
-    if (floorImg) {
-      for (let i = 0; i < 5; i++) ctx.drawImage(floorImg, i * 36, 0);
-    }
+    // Blind: no walls, floor, minimap or compass.
+    const blind = isBlind(playerStats);
+    if (!blind) drawScenery();
 
-    wallAq = false;
-    wallU = false;
-    for (let col = 0; col < 5; col++) drawWallColumn(col, col * 18, -1);
-    for (let col = 5; col < 10; col++) drawWallColumn(9 - col, col * 18, 1);
-
-    const { sprites } = computeVisibility(world, player, { acrossBorders: true });
+    const { bags } = world.level(player.level);
+    const { sprites } = computeVisibility(world, player, { bags, acrossBorders: true });
     for (const s of sprites) blitFrame(ctx, art.sprites[s.image], s.frame, s.frames, s.x, s.y);
 
     if (art.panel) {
@@ -209,10 +206,27 @@ export function mountFirstPersonView(container, opts) {
     }
 
     drawStatsBars();
-    drawRadar();
+    if (!blind) drawRadar();
     drawPopup();
     flashes.forEach(drawFlash);
     drawSpellLine();
+  }
+
+  function drawScenery() {
+    const floorImg = player.level === CAMP_LEVEL ? art.floor : art.floorIce;
+    if (floorImg) {
+      for (let i = 0; i < 5; i++) ctx.drawImage(floorImg, i * 36, 0);
+    }
+    // Troll Thirst turns the ceiling red.
+    if (isThirsting(playerStats)) {
+      ctx.fillStyle = '#a00';
+      ctx.fillRect(0, 0, VIEW_W, CEILING_H);
+    }
+
+    wallAq = false;
+    wallU = false;
+    for (let col = 0; col < 5; col++) drawWallColumn(col, col * 18, -1);
+    for (let col = 5; col < 10; col++) drawWallColumn(9 - col, col * 18, 1);
   }
 
   function drawCamping() {
@@ -232,7 +246,7 @@ export function mountFirstPersonView(container, opts) {
 
   function drawSpellLine() {
     const id = readiedSpell(playerStats);
-    const spell = id && sim.spells[id - 1];
+    const spell = id && world.data.spells[id - 1];
     container.querySelector('#fp-spell').textContent = spell ? `Ready: ${spell.name} (${spell.e} MP)` : '';
   }
 
@@ -319,7 +333,7 @@ export function mountFirstPersonView(container, opts) {
           const cell = visionCell(col, row, SIZE);
           if (cell & WALL) ctx.fillStyle = '#000';
           else if (cell & MONSTER) ctx.fillStyle = '#f00';
-          else if (cell & CHEST) ctx.fillStyle = '#00f';
+          else if (cell & (CHEST | BAG)) ctx.fillStyle = '#00f';
           else if (cell & NPC) ctx.fillStyle = '#0ff';
           else if (cell & PORTAL) ctx.fillStyle = '#c0f';
           else ctx.fillStyle = '#fff'; // open floor
@@ -338,21 +352,14 @@ export function mountFirstPersonView(container, opts) {
     ctx.fillRect(5, 138, 40, 7);
     ctx.fillRect(5, 146, 40, 7);
 
-    if (playerStats.maxHp > 0) {
-      const w = Math.max(0, Math.floor((playerStats.hp * 38) / playerStats.maxHp));
-      ctx.fillStyle = '#f00';
-      ctx.fillRect(6, 131, w, 5);
-    }
-    if (playerStats.maxMagicka > 0) {
-      const w = Math.max(0, Math.floor((playerStats.magicka * 38) / playerStats.maxMagicka));
-      ctx.fillStyle = '#0f0';
-      ctx.fillRect(6, 139, w, 5);
-    }
-    if (playerStats.maxFatigue > 0) {
-      const w = Math.max(0, Math.min(40, Math.floor(((playerStats.fatigue ?? playerStats.maxFatigue) * 38) / playerStats.maxFatigue)));
-      ctx.fillStyle = '#00f';
-      ctx.fillRect(6, 147, w, 5);
-    }
+    const bar = (value, max, y, color) => {
+      if (max <= 0) return;
+      ctx.fillStyle = color;
+      ctx.fillRect(6, y, Math.max(0, Math.min(38, Math.floor((value * 38) / max))), 5);
+    };
+    bar(effectiveHp(playerStats), playerStats.maxHp, 131, '#f00');
+    bar(effectiveMagicka(playerStats), playerStats.maxMagicka, 139, '#0f0');
+    bar(effectiveFatigue(playerStats), playerStats.maxFatigue, 147, '#00f');
   }
 
   const move = (kind) => () => request({ move: kind });

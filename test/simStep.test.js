@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TICK_MS, createSim, step } from '../src/sim/step.js';
-import { CHEST, WALL, createWorld, worldChanges } from '../src/sim/world.js';
+import { TICK_MS, createSim, step, useInventoryItem } from '../src/sim/step.js';
+import { createPlayer } from '../src/sim/player.js';
+import { BAG, CHEST, WALL, createWorld, flagsAt, worldChanges } from '../src/sim/world.js';
 import { readData } from './helpers.js';
 
 const monsterFile = readData('monstersin.json');
@@ -10,8 +11,9 @@ const data = {
   monsters: monsterFile.names.map((name, i) => ({ name, stats: monsterFile.stats[i] })),
   items: readData('itemsin.json'),
   drops: readData('droppeditemsin.json'),
+  spells: readData('spellsin.json'),
 };
-const spells = readData('spellsin.json');
+const { classStats } = readData('charin.json');
 
 // Every percentile roll is 1: both sides succeed.
 const roll = () => 1;
@@ -24,15 +26,13 @@ function makeSim(extra = {}) {
   level.monsters = [];
   level.chests = [];
   const player = {
-    hp: 50, maxHp: 50, magicka: 50, maxMagicka: 50, fatigue: 100, maxFatigue: 100, level: 1, levelXp: 0,
-    skillPairs: Array.from({ length: 14 }, () => [5, 40]),
-    spellDurations: new Array(25).fill(0),
-    knownSpellIds: [11, 21],
+    ...createPlayer('Test', classStats[0]),
+    hp: 50, maxHp: 50, magicka: 50, maxMagicka: 50, fatigue: 100, maxFatigue: 100,
+    skillPairs: Array.from({ length: 14 }, () => [5, 40, 0]),
+    knownSpellIds: [11, 21], readiedSpell: null,
   };
-  return createSim({
-    world, player, pos: { level: 2, x: 10, y: 10, facing: 1 },
-    equipped: [null, null, null, null, null, null], endurance: 40, spells, ...extra,
-  });
+  player.attrs[5] = 40;
+  return createSim({ world, player, pos: { level: 2, x: 10, y: 10, facing: 1 }, ...extra });
 }
 
 function addMonster(sim, x, y, hp) {
@@ -149,21 +149,56 @@ test('one request per tick; lower ones wait', () => {
   assert.equal(sim.pos.y, 9);
 });
 
-test('spell effects run out by the second', () => {
+test('spell effects run out by the second, taking the conjured blade', () => {
   const sim = makeSim();
+  sim.player.inventory = [{ id: 101, equipped: true, uid: 1, byte: 0 }];
   sim.player.spellDurations[5] = 2;
-  assert.ok(!types(run(sim, 4)).includes('daedricExpired'));
-  assert.ok(types(run(sim, 4)).includes('daedricExpired'));
+  assert.ok(!types(run(sim, 4)).includes('expired'));
+  assert.ok(types(run(sim, 4)).includes('expired'));
+  assert.deepEqual(sim.player.inventory, []);
 });
 
-test('walking into or acting on a chest asks for its screen', () => {
+test('walking into or acting on a chest empties it into the pack, without gold', () => {
+  for (const request of [{ act: true }, { move: 'forward' }]) {
+    const sim = makeSim();
+    const chest = { id: 'c0', x: 10, y: 9, itemIndex: 0, spellId: 0, opened: false };
+    sim.world.level(2).chests.push(chest);
+    sim.world.level(2).tiles[10][9] = CHEST;
+    const { gold } = sim.player;
+    assert.ok(types(tick(sim, request)).includes('chestOpened'));
+    assert.equal(chest.opened, true);
+    assert.deepEqual(sim.player.inventory.map((e) => e.id), [1]);
+    assert.equal(sim.player.gold, gold);
+    assert.equal(sim.popup.lines[0], 'Hatchet');
+    assert.equal(sim.pos.y, 10);
+  }
+});
+
+test('a full pack turns the chest into a bag, which is saved', () => {
   const sim = makeSim();
-  const chest = { id: 'c0', x: 10, y: 9, opened: false };
-  sim.world.level(2).chests.push(chest);
-  sim.world.level(2).tiles[10][9] = CHEST;
-  assert.equal(tick(sim, { act: true })[0].chest, chest);
-  assert.equal(tick(sim, { move: 'forward' })[0].chest, chest);
-  assert.equal(sim.pos.y, 10);
+  sim.player.inventory = Array.from({ length: 24 }, (_, i) => ({ id: 1, equipped: false, uid: i + 1, byte: 0 }));
+  sim.world.level(2).chests.push({ id: 'c0', x: 10, y: 9, itemIndex: 85, spellId: 11, opened: false });
+  tick(sim, { act: true });
+  const again = createWorld(data, worldChanges(sim.world));
+  assert.deepEqual(again.level(2).bags[0].items.map((e) => [e.id, e.byte]), [[86, 11]]);
+  assert.ok(flagsAt(again, 2, 10, 9) & BAG);
+});
+
+test('stepping onto a bag picks it up', () => {
+  const sim = makeSim();
+  sim.world.level(2).bags = [{ x: 10, y: 9, fromPlayer: false, items: [{ id: 52, byte: 0, uid: 0 }] }];
+  assert.ok(types(tick(sim, { move: 'forward' })).includes('pickedUp'));
+  assert.deepEqual(sim.player.inventory.map((e) => e.id), [52]);
+  assert.equal(sim.player.giftPoints, 1);
+  assert.deepEqual(sim.world.level(2).bags, []);
+});
+
+test('a slain monster may drop a bag where it stood', () => {
+  const sim = makeSim();
+  addMonster(sim, 10, 9, 1);
+  tick(sim, { attack: true });
+  assert.equal(sim.world.level(2).bags.length, 1);
+  assert.ok(worldChanges(sim.world)[2].bags.length);
 });
 
 test('walls block', () => {
@@ -179,8 +214,106 @@ test('death ends the ticking', () => {
   sim.player.hp = 1;
   const events = run(sim, 8);
   assert.equal(events.at(-1).type, 'death');
-  assert.equal(sim.player.hp, 0);
   assert.deepEqual(tick(sim, { move: 'back' }), []);
+});
+
+test('death strips the pack but for worn things and gifts, and heals at the return point', () => {
+  const sim = makeSim();
+  Object.assign(sim.player, {
+    inventory: [
+      { id: 1, equipped: true, uid: 1, byte: 0 }, { id: 2, equipped: false, uid: 2, byte: 0 },
+      { id: 52, equipped: false, uid: 3, byte: 0 }, { id: 101, equipped: true, uid: 4, byte: 0 },
+    ],
+    ailments: 0xF8, starFrost: true, increaseHarm: true, hp: 1,
+    warpMark: { level: 2, x: 3, y: 3, facing: 1 },
+  });
+  sim.player.spellDurations[0] = 20;
+  const events = run(sim, 8); // Troll Thirst drains the last point
+  const death = events.find((e) => e.type === 'death');
+  assert.equal(death.lost, 1);
+  assert.deepEqual(sim.player.inventory.map((e) => e.id), [1, 52]);
+  assert.deepEqual([sim.player.hp, sim.player.ailments, sim.player.starFrost, sim.player.increaseHarm],
+    [50, 0, false, false]);
+  assert.equal(sim.player.spellDurations[0], 0);
+  assert.deepEqual(sim.pos, { level: 1, x: 13, y: 6, facing: 4 });
+  assert.equal(sim.player.warpMark.x, 3);
+});
+
+test('ailments tick while camping', () => {
+  const sim = makeSim();
+  sim.player.ailments = 1 << 3; // Troll Thirst
+  step(sim, { camp: true }, TICK_MS, (n) => n);
+  for (let i = 0; i < 4; i++) step(sim, {}, TICK_MS, (n) => n);
+  assert.equal(sim.player.hp, 49);
+});
+
+test('Snow Mirage brings three monsters', () => {
+  const sim = makeSim();
+  const monster = addMonster(sim, 10, 9);
+  const stats = [...data.monsters[0].stats];
+  stats[11] = 2;
+  sim.world.data = { ...data, monsters: [{ name: 'Test', stats }, ...data.monsters.slice(1)] };
+  sim.player.hp = sim.player.maxHp = 1000;
+  // The monster hits, the player fails to dodge, and the infliction comes up.
+  let n = 0;
+  const roll = (max) => (max === 100 ? [1, 100, 1][n++ % 3] : 1);
+  let spawned;
+  for (let i = 0; i < 8 && !spawned; i++) spawned = step(sim, {}, TICK_MS, roll).find((e) => e.type === 'spawned');
+  assert.equal(spawned.monsters.length, 3);
+  assert.ok(sim.player.ailments & 2);
+  assert.ok(monster.alive);
+});
+
+test('a level-up is reported until it is dealt with', () => {
+  const sim = makeSim();
+  addMonster(sim, 10, 9);
+  sim.player.levelXp = 9;
+  sim.player.skillPairs = Array.from({ length: 14 }, () => [5, 95, 10]);
+  sim.player.inventory = [{ id: 1, equipped: true, uid: 1, byte: 0 }];
+  // Both rolls succeed with the second higher: a solid hit, worth experience.
+  let n = 0;
+  const events = step(sim, { attack: true }, TICK_MS, () => (n++ % 2 ? 2 : 1));
+  assert.equal(events.at(-1).type, 'levelUp');
+  assert.equal(sim.player.level, 2);
+  assert.equal(tick(sim).at(-1).type, 'levelUp');
+});
+
+test('every spell can be cast, and only the pack changes for those without effect', () => {
+  for (let id = 1; id <= 25; id++) {
+    const sim = makeSim();
+    addMonster(sim, 10, 9);
+    Object.assign(sim.player, { knownSpellIds: [id], magicka: 200, maxMagicka: 200 });
+    const events = tick(sim, { cast: true });
+    assert.ok(types(events).includes('cast'), `spell ${id}`);
+    assert.ok(sim.player.magicka < 200 || id === 8, `spell ${id}`);
+    assert.ok(Number.isFinite(sim.player.hp));
+  }
+});
+
+test('a monster keeps a spell mark across a reload', () => {
+  const world = createWorld(data);
+  const [first] = world.level(2).monsters;
+  first.marks = { harmArmor: 12 };
+  const again = createWorld(data, worldChanges(world)).level(2).monsters[0];
+  assert.deepEqual(again.marks, { harmArmor: 12 });
+});
+
+test('a Warp Rune marks the spot and returns to it', () => {
+  const sim = makeSim();
+  sim.player.inventory = [{ id: 87, equipped: false, uid: 1, byte: 0 }, { id: 87, equipped: false, uid: 2, byte: 0 }];
+  useInventoryItem(sim, 0, roll);
+  assert.equal(sim.pos.level, 1);
+  useInventoryItem(sim, 0, roll);
+  assert.deepEqual(sim.pos, { level: 2, x: 10, y: 10, facing: 1 });
+});
+
+test('a killing rune slays the monster ahead', () => {
+  const sim = makeSim();
+  const monster = addMonster(sim, 10, 9);
+  sim.player.inventory = [{ id: 99, equipped: false, uid: 1, byte: 0 }];
+  const result = useInventoryItem(sim, 0, roll);
+  assert.ok(types(result.events).includes('monsterDied'));
+  assert.equal(monster.alive, false);
 });
 
 test('where monsters walked and how hurt they are survives a reload', () => {
@@ -249,13 +382,14 @@ test('the camp key does nothing with a chest ahead', () => {
 });
 
 test('resting can use up a Camp Ward', () => {
-  const sim = makeSim({ inventory: [1, 96] });
-  // Not disturbed, and the 10% loss comes up.
+  const sim = makeSim();
+  sim.player.inventory = [{ id: 1 }, { id: 96 }];
+  sim.player.safeCamp = true;
   const lucky = (n) => (n === 100 ? 1 : n);
   const { events } = ticksUntil(sim, 'camped', lucky, { camp: true });
   assert.ok(types(events).includes('safeCampingLost'));
-  assert.deepEqual(sim.inventory, [1]);
-  assert.equal(sim.player.inventory, undefined);
+  assert.deepEqual(sim.player.inventory, [{ id: 1 }]);
+  assert.equal(sim.player.safeCamp, false);
 });
 
 test('ambush waves arrive by the second, and too many end the game', () => {

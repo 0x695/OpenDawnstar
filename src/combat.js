@@ -1,11 +1,5 @@
-// Class-table skill pairs, and the opposed percentile roll the quest uses.
-// Fighting itself is in sim/combat.js.
-
-export function skillPairsFromRow(row) {
-  const pairs = [];
-  for (let i = 0; i < 14; i++) pairs.push([row[13 + 2 * i], row[13 + 2 * i + 1]]);
-  return pairs;
-}
+// The opposed percentile roll the quest uses. Fighting itself is in
+// sim/combat.js.
 
 function lingoRandom(bound) {
   return 1 + Math.floor(Math.random() * bound);

@@ -130,6 +130,14 @@ export function trainSkill(quest, championIdx, skillPairs, skillIdx) {
   return { trained: true, before, after: s[0] };
 }
 
+// A level-up wipes every champion's visits, rewards and interaction counts
+// (docs/spec/quest.md, section 7). Clues already heard stay.
+export function resetChampions(quest) {
+  for (const champ of quest.champions) {
+    Object.assign(champ, { met: false, befriended: 0, threatened: 0, gifted: 0, aidPoints: 0 });
+  }
+}
+
 export function accuseTraitor(quest, championIdx) {
   quest.accused = championIdx;
   return championIdx === quest.traitorIndex;

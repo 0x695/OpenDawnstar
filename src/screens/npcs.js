@@ -1,58 +1,96 @@
-import { saveCharacter, loadCharacter, addItemToInventory, addGold, autoEquip } from '../save.js';
-import { isEquippable, equipSlot } from '../items.js';
+// The people of the camp and the champions.
 import { sfx } from '../audio.js';
 import { attemptChampionAction, trainSkill, accuseTraitor, CHAMPION_NAMES, CHAMPION_TEACHABLE } from '../quest.js';
 import { loadCharData, loadItemData, loadNpcStrings } from '../data.js';
 import { render, ensureQuestState, persistQuestState, session } from '../session.js';
-import { enterCamp, mountDungeon, beginAmbush } from '../play.js';
+import { enterCamp, mountDungeon, beginAmbush, persistProgress } from '../play.js';
 import { NEW_GAME_START } from '../sim/world.js';
+import { CATEGORY, categoryOf, itemName, removeItem } from '../sim/inventory.js';
+import { cureAllAilments } from '../sim/effects.js';
+import { SHOP_MESSAGES, buy, sell, sellList, shopStock } from '../sim/shop.js';
+import { escapeHtml, showMenu, showPopup } from './ui.js';
+
+const leave = () => mountDungeon();
+const speech = (text) => `<p><em>"${escapeHtml(text)}"</em></p>`;
 
 export async function showShop(npc) {
-  const items = await loadItemData();
-  const npcStrings = await loadNpcStrings();
-  const character = loadCharacter();
+  const [items, npcStrings] = await Promise.all([loadItemData(), loadNpcStrings()]);
   const lines = npcStrings[npc.dialogueGroup] || [];
-  const [greeting, insufficientMsg, successMsg] = lines;
+  const { player } = session;
+  const gold = () => `Your gold: ${player.gold}`;
 
-  function render_(message) {
-    const c = loadCharacter();
-    const wareRows = npc.wares.map((itemId) => {
-      const idx = itemId - 1; // wares use 1-based item ids, matching the reference
-      const name = items.names[idx];
-      const price = items.value[idx] || 0;
-      const afford = (c.gold || 0) >= price;
-      return `<div class="class-card" style="display:flex;justify-content:space-between;align-items:center">
-        <span>${name} <span style="opacity:.6">(${price}g)</span></span>
-        <button class="btn secondary" data-buy="${idx}" data-price="${price}" ${afford ? '' : 'disabled'}>Buy</button>
-      </div>`;
-    }).join('');
-    render(`
-      <h1>${npc.name}</h1>
-      <p class="sub" style="font-style:italic">"${greeting || ''}"</p>
-      <p class="sub">${c.gold || 0} gold</p>
-      <div id="wares">${wareRows}</div>
-      <div class="error" id="shop-log">${message || ''}</div>
-      <div class="btn-row"><button class="btn secondary" id="leave">Leave</button></div>
-    `);
-    document.getElementById('leave').addEventListener('click', () => mountDungeon());
-    document.querySelectorAll('[data-buy]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const idx = Number(btn.dataset.buy);
-        const price = Number(btn.dataset.price);
-        const cc = loadCharacter();
-        if ((cc.gold || 0) < price) {
-          render_(insufficientMsg || "You can't afford that.");
-          return;
-        }
-        addGold(-price);
-        addItemToInventory(idx, items.names[idx]);
-        if (isEquippable(items, idx)) autoEquip(idx, equipSlot(items, idx));
-        sfx.gold();
-        render_(successMsg || 'Purchased.');
-      });
+  function menu(selected = 0) {
+    showMenu({
+      title: npc.name,
+      html: `${speech(lines[0] || '')}<p>${gold()}</p>`,
+      selected,
+      back: leave,
+      backLabel: 'Cancel',
+      entries: [{ label: 'Buy', onSelect: () => buyList() }, { label: 'Sell', onSelect: () => sellMenu() }],
     });
   }
-  render_();
+
+  // A result goes back to the shop's menu.
+  const tell = (text, selected) => showPopup(npc.name, text, () => menu(selected));
+
+  function buyList() {
+    showMenu({
+      title: npc.name,
+      prompt: `Buy What? ${gold()}`,
+      back: () => menu(0),
+      entries: shopStock(npc.wares, items).map(({ id, name, price }) => ({
+        label: `${name} (${price})`,
+        onSelect: () => {
+          const result = buy(player, npc.wares, id, items, lines);
+          if (result.bought) {
+            sfx.gold();
+            persistProgress();
+          }
+          tell(result.message || (result.bought ? 'Purchased.' : "You can't afford that."), 0);
+        },
+      })),
+    });
+  }
+
+  function sold(result) {
+    if (result.sold) {
+      sfx.gold();
+      persistProgress();
+    }
+    tell(result.message, 1);
+  }
+
+  function sellMenu() {
+    const list = sellList(player, items);
+    if (!list.length) {
+      tell(SHOP_MESSAGES.nothing, 1);
+      return;
+    }
+    showMenu({
+      title: npc.name,
+      prompt: `Sell What? ${gold()}`,
+      back: () => menu(1),
+      entries: list.map(({ slot, label }) => ({
+        label,
+        onSelect: () => {
+          const result = sell(player, slot, items);
+          if (result.reason !== 'confirm') {
+            sold(result);
+            return;
+          }
+          showMenu({
+            title: 'Confirm',
+            prompt: result.message,
+            back: sellMenu,
+            backLabel: 'No',
+            entries: [{ label: 'Yes', onSelect: () => sold(sell(player, slot, items, { confirmed: true })) }],
+          });
+        },
+      })),
+    });
+  }
+
+  menu();
 }
 
 export async function showEustacia(npc) {
@@ -61,40 +99,48 @@ export async function showEustacia(npc) {
   const quest = ensureQuestState();
   quest.metEustacia = true;
   persistQuestState();
+  const { player } = session;
 
-  function render_(message) {
+  function render_(message = '', selected = 0) {
     const cluesHtml = quest.cluesCollected.length
-      ? quest.cluesCollected.map((c) => `<div class="class-card"><strong>${CHAMPION_NAMES[c.championIdx]}:</strong> ${c.text}</div>`).join('')
-      : '<div style="opacity:.6">No clues gathered yet. Speak with the champions.</div>';
-    const accuseButtons = CHAMPION_NAMES.map((name, i) =>
-      `<button class="btn secondary" data-accuse="${i}" style="margin:2px">${name}</button>`).join('');
-    render(`
-      <h1>Eustacia</h1>
-      <p class="sub" style="font-style:italic">"${greeting}"</p>
-      ${message ? `<p class="error">${message}</p>` : ''}
-      <div class="btn-row"><button class="btn" id="heal">Rest &amp; Heal (free)</button></div>
-      <div style="margin-top:12px"><strong>Clues gathered</strong></div>
-      ${cluesHtml}
-      ${quest.accused === null ? `<div style="margin-top:12px"><strong>Accuse the traitor</strong></div>
-      <div class="btn-row" style="flex-wrap:wrap">${accuseButtons}</div>` : ''}
-      <div class="btn-row"><button class="btn secondary" id="leave">Leave</button></div>
-    `);
-    document.getElementById('leave').addEventListener('click', () => mountDungeon());
-    document.getElementById('heal').addEventListener('click', () => {
-      session.livePlayer.hp = session.livePlayer.maxHp;
-      if (session.livePlayer.maxMagicka) session.livePlayer.magicka = session.livePlayer.maxMagicka;
-      if (session.livePlayer.maxFatigue) session.livePlayer.fatigue = session.livePlayer.maxFatigue;
-      sfx.heal();
-      render_('You feel fully restored.');
-    });
-    document.querySelectorAll('[data-accuse]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const idx = Number(btn.dataset.accuse);
+      ? quest.cluesCollected.map((c) => `<p><strong>${CHAMPION_NAMES[c.championIdx]}:</strong> ${escapeHtml(c.text)}</p>`).join('')
+      : '<p>No clues gathered yet. Speak with the champions.</p>';
+    const accusations = quest.accused === null ? CHAMPION_NAMES.map((name, idx) => ({
+      label: `Accuse ${name}`,
+      onSelect: () => {
         const correct = accuseTraitor(quest, idx);
         persistQuestState();
         beginAmbush(correct);
         showAccusationResult(idx, correct);
-      });
+      },
+    })) : [];
+    const heal = (change, said, at) => () => {
+      change();
+      persistProgress();
+      sfx.heal();
+      render_(said, at);
+    };
+    showMenu({
+      title: 'Eustacia',
+      html: `${speech(greeting)}
+        ${message ? `<p role="status"><strong>${escapeHtml(message)}</strong></p>` : ''}
+        <h2>Clues gathered</h2>${cluesHtml}`,
+      selected,
+      back: leave,
+      backLabel: 'Cancel',
+      entries: [
+        {
+          label: 'Cure',
+          onSelect: heal(() => cureAllAilments(player), npcStrings[npc.dialogueGroup]?.[9] || 'Your ailments are gone.', 0),
+        },
+        {
+          label: 'Recovery',
+          // Health and magicka only; fatigue comes back by itself.
+          onSelect: heal(() => Object.assign(player, { hp: player.maxHp, magicka: player.maxMagicka }),
+            npcStrings[npc.dialogueGroup]?.[12] || 'You feel restored.', 1),
+        },
+        ...accusations,
+      ],
     });
   }
   render_();
@@ -113,72 +159,58 @@ export function showAccusationResult(accusedIdx, correct) {
 }
 
 export async function showChampion(npc) {
-  const data = await loadCharData();
-  const npcStrings = await loadNpcStrings();
-  const items = await loadItemData();
+  const [data, npcStrings, items] = await Promise.all([loadCharData(), loadNpcStrings(), loadItemData()]);
   const greeting = (npcStrings[npc.dialogueGroup] || [])[0] || '...';
   const quest = ensureQuestState();
   const champ = quest.champions[npc.championIdx];
-  const c = loadCharacter();
-  const row = data.classStats[c.classIndex];
-  const personality = row[8]; // PER, real attribute directly from charin.json
+  const { player } = session;
+  const personality = player.attrs[6]; // PER
 
-  function render_(message) {
-    const giftIdx = (c.inventory || []).findIndex((it) => items.typeGroup[it.index] === 11);
-    const teachable = CHAMPION_TEACHABLE[npc.championIdx].map((skillIdx) => {
-      const pairs = session.livePlayer.skillPairs;
-      const level = pairs[skillIdx] ? pairs[skillIdx][0] : 0;
-      const skillName = data.skillNames[skillIdx];
-      const canAfford = champ.aidPoints >= 3;
-      return `<button class="btn secondary" data-train="${skillIdx}" style="margin:2px" ${canAfford ? '' : 'disabled'}>${skillName} (Lv.${level})</button>`;
-    }).join('');
-    render(`
-      <h1>${npc.name}</h1>
-      <p class="sub" style="font-style:italic">"${greeting}"</p>
-      <p class="sub" style="opacity:.7">Aid Points: ${champ.aidPoints}</p>
-      ${message ? `<p class="error">${message}</p>` : ''}
-      <div class="btn-row">
-        <button class="btn secondary" id="befriend">Befriend</button>
-        <button class="btn secondary" id="threaten">Threaten</button>
-        <button class="btn secondary" id="gift" ${giftIdx >= 0 ? '' : 'disabled'}>Gift</button>
-      </div>
-      <div style="margin-top:12px"><strong>Ask to be trained (3 aid points)</strong></div>
-      <div class="btn-row" style="flex-wrap:wrap">${teachable}</div>
-      <div class="btn-row"><button class="btn secondary" id="leave">Leave</button></div>
-    `);
-    document.getElementById('leave').addEventListener('click', () => mountDungeon());
-    document.getElementById('befriend').addEventListener('click', () => doAction('befriend'));
-    document.getElementById('threaten').addEventListener('click', () => doAction('threaten'));
-    if (giftIdx >= 0) {
-      document.getElementById('gift').addEventListener('click', () => {
-        const item = c.inventory[giftIdx];
-        c.inventory.splice(giftIdx, 1);
-        saveCharacter(c);
-        const r = attemptChampionAction(quest, npc.championIdx, 'gift', 0, personality);
+  function render_(message = '', selected = 0) {
+    const giftSlot = player.inventory.findIndex((e) => categoryOf(items, e.id) === CATEGORY.GIFT);
+    const act = (action, at) => () => {
+      const r = attemptChampionAction(quest, npc.championIdx, action, player.skillPairs[13][0], personality);
+      persistQuestState();
+      let said = r.success ? `${npc.name} responds well.` : `${npc.name} is unmoved.`;
+      if (r.clue) said += ' They share a clue with you!';
+      render_(said, at);
+    };
+    const give = () => {
+      const { id } = removeItem(player, giftSlot);
+      const r = attemptChampionAction(quest, npc.championIdx, 'gift', 0, personality);
+      persistQuestState();
+      persistProgress();
+      sfx.gold();
+      render_(`You gave ${itemName(items, id)}. ${r.clue ? 'They share a clue with you!' : `${npc.name} accepts the gift.`}`, 2);
+    };
+    const train = CHAMPION_TEACHABLE[npc.championIdx].map((skill, i) => ({
+      label: `Train ${data.skillNames[skill]} (${player.skillPairs[skill][0]})`,
+      disabled: champ.aidPoints < 3,
+      onSelect: () => {
+        const r = trainSkill(quest, npc.championIdx, player.skillPairs, skill);
         persistQuestState();
-        sfx.gold();
-        render_(`You gave ${item.name}. ${r.clue ? 'They share a clue with you!' : `${npc.name} accepts the gift.`}`);
-      });
-    }
-    document.querySelectorAll('[data-train]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const skillIdx = Number(btn.dataset.train);
-        const r = trainSkill(quest, npc.championIdx, session.livePlayer.skillPairs, skillIdx);
-        persistQuestState();
-        sfx.click();
-        render_(r.trained ? `${data.skillNames[skillIdx]} trained: ${r.before} \u2192 ${r.after}.` : r.reason);
-      });
+        persistProgress();
+        render_(r.trained ? `${data.skillNames[skill]} trained: ${r.before} to ${r.after}.` : r.reason, 3 + i);
+      },
+    }));
+    showMenu({
+      title: npc.name,
+      html: `${speech(greeting)}<p>Aid: ${champ.aidPoints} (training costs 3)</p>
+        ${message ? `<p role="status"><strong>${escapeHtml(message)}</strong></p>` : ''}`,
+      selected,
+      back: leave,
+      backLabel: 'Cancel',
+      entries: [
+        { label: 'Befriend', onSelect: act('befriend', 0) },
+        { label: 'Threaten', onSelect: act('threaten', 1) },
+        {
+          label: giftSlot >= 0 ? `Give ${itemName(items, player.inventory[giftSlot].id)}` : 'Give (no gifts)',
+          disabled: giftSlot < 0,
+          onSelect: give,
+        },
+        ...train,
+      ],
     });
-  }
-
-  function doAction(action) {
-    const speechcraftSkill = session.livePlayer.skillPairs[13] ? session.livePlayer.skillPairs[13][0] : 0;
-    const r = attemptChampionAction(quest, npc.championIdx, action, speechcraftSkill, personality);
-    persistQuestState();
-    sfx.click();
-    let msg = r.success ? `${npc.name} responds well.` : `${npc.name} is unmoved.`;
-    if (r.clue) msg += ' They share a clue with you!';
-    render_(msg);
   }
   render_();
 }

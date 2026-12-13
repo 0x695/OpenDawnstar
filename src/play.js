@@ -1,73 +1,41 @@
 import {
-  saveCharacter, loadCharacter, saveProgress, loadProgress, addItemToInventory, autoEquip,
-  loadDifficulty, difficultyMultiplier,
+  saveCharacter, loadCharacter, saveProgress, loadProgress, loadDifficulty, difficultyMultiplier,
 } from './save.js';
-import { equipSlot } from './items.js';
 import {
   CAMP_LEVEL, LAST_LEVEL, NEW_GAME_START, RETURN_POINT,
   createWorld, entryPosition, levelName, savedPosition, worldChanges,
 } from './sim/world.js';
 import { createSim, step } from './sim/step.js';
 import { createAmbush, createCamp } from './sim/camp.js';
+import { grantStarFrost } from './sim/inventory.js';
 import { startClock } from './realtime.js';
 import { mountDungeonView } from './dungeonView.js';
 import { mountFirstPersonView } from './firstPersonView.js';
-import { skillPairsFromRow } from './combat.js';
-import { DAEDRIC_WEAPON_ITEM_INDEX } from './spellEffects.js';
-import { CLASS_STATS, computeCoreStats } from './wikiData.js';
 import { sfx } from './audio.js';
-import { loadCharData, loadMonsterData, loadItemData, loadSpellData, loadGeomData, loadDropData } from './data.js';
+import { loadMonsterData, loadItemData, loadSpellData, loadGeomData, loadDropData } from './data.js';
 import { render, app, session, ensureQuestState, persistQuestState } from './session.js';
 import { showMainMenu } from './screens/menus.js';
 import { showOptionsMenu } from './screens/options.js';
-import { showChest, showGameOver, showOverrun, showVictory } from './screens/encounters.js';
+import { showGameOver, showOverrun, showVictory } from './screens/encounters.js';
+import { showLevelUp } from './screens/character.js';
 import { showShop, showEustacia, showChampion } from './screens/npcs.js';
 
-export async function initLivePlayer(name, className, classIndex) {
-  const data = await loadCharData();
-  const row = data.classStats[classIndex];
-  const core = computeCoreStats(row);
-  const skillPairs = skillPairsFromRow(row);
-  const spells = await loadSpellData();
-  const knownSpellNames = CLASS_STATS[className].spells;
-  const knownSpellIds = knownSpellNames
-    .map((n) => spells.findIndex((s) => s.name === n) + 1)
-    .filter((id) => id > 0);
-  session.livePlayer = {
-    name, className, hp: core.health, maxHp: core.health,
-    magicka: core.magicka, maxMagicka: core.magicka,
-    fatigue: core.fatigue, maxFatigue: core.fatigue,
-    level: 1, levelXp: 0,
-    spellDurations: new Array(25).fill(0),
-    skillPairs, knownSpellIds,
-    endurance: row[7],
-    ailments: 0, safeCamping: false, increaseHarm: false, increaseArmor: false,
-    starFrost: false, specialEncounterResolved: false,
-  };
-}
-
-export async function ensureLivePlayer() {
-  if (session.livePlayer) return session.livePlayer;
-  const c = loadCharacter();
-  if (!c) return null;
-  await initLivePlayer(c.name, c.className, c.classIndex);
-  // initLivePlayer builds a level-1 character from the class table, so lay
-  // the saved stats over it. Without this, any entry point other than
-  // "Resume" would reset the character and then autosave over the real one.
-  const saved = loadProgress();
-  if (saved && saved.player) Object.assign(session.livePlayer, saved.player);
-  // Page was closed on the death screen: wake up healed, as Continue would.
-  if (session.livePlayer.hp <= 0) session.livePlayer.hp = session.livePlayer.maxHp;
-  return session.livePlayer;
+export function ensurePlayer() {
+  if (session.player) return session.player;
+  const player = loadCharacter();
+  if (!player) return null;
+  // Saved at the moment of a lethal drain: wake up healed.
+  if (player.hp <= 0) player.hp = player.maxHp;
+  session.player = player;
+  return player;
 }
 
 export function resetRun() {
-  session.livePlayer = null;
+  session.player = null;
   session.questState = null;
   session.world = null;
   session.sim = null;
   session.pos = null;
-  session.mark = null;
   session.ambush = null;
 }
 
@@ -77,17 +45,24 @@ export async function ensureWorld() {
     [loadGeomData(), loadMonsterData(), loadItemData(), loadDropData(), loadSpellData()]);
   const saved = loadProgress();
   session.world = createWorld({ geom, monsters, items, drops, spells }, (saved && saved.levels) || {});
-  session.mark = (saved && saved.mark) || null;
   session.pos = saved ? savedPosition(session.world, saved) : null;
   session.ambush = (saved && saved.ambush) || null;
   return session.world;
+}
+
+// The running game without its view, for screens that act on it (the pack).
+export async function loadRun() {
+  ensurePlayer();
+  await ensureWorld();
+  session.pos ??= { ...NEW_GAME_START };
+  return currentSim();
 }
 
 // Loads what is needed, puts the player where choosePosition says, and draws.
 async function enterWorld(choosePosition) {
   closeView();
   const serial = ++session.screenSerial;
-  await ensureLivePlayer();
+  ensurePlayer();
   await ensureWorld();
   // Another screen was opened while this one was loading.
   if (serial !== session.screenSerial) return;
@@ -114,48 +89,16 @@ export function resumeGame() {
   return enterWorld((pos) => pos || NEW_GAME_START);
 }
 
-function removeConjuredWeapon() {
-  const c = loadCharacter();
-  if (!c) return;
-  c.equipped = (c.equipped || []).map((idx) => (idx === DAEDRIC_WEAPON_ITEM_INDEX ? null : idx));
-  c.inventory = (c.inventory || []).filter((it) => it.index !== DAEDRIC_WEAPON_ITEM_INDEX);
-  saveCharacter(c);
-}
-
-function removeCarriedItem(index) {
-  const c = loadCharacter();
-  const at = c?.inventory?.findIndex((it) => it.index === index) ?? -1;
-  if (at < 0) return;
-  c.inventory.splice(at, 1);
-  saveCharacter(c);
-}
-
-// Death ends every running spell.
-export function endSpellEffects() {
-  session.livePlayer.spellDurations?.fill(0);
-  removeConjuredWeapon();
-}
-
 export function persistProgress() {
-  if (!session.livePlayer || !session.world || !session.pos) return;
+  if (!session.player) return;
+  saveCharacter(session.player);
+  if (!session.world || !session.pos) return;
   const { level, x, y, facing } = session.pos;
   saveProgress({
     level,
     pos: { x, y, facing },
-    mark: session.mark,
     ambush: session.ambush,
     levels: worldChanges(session.world),
-    player: {
-      hp: session.livePlayer.hp, maxHp: session.livePlayer.maxHp,
-      magicka: session.livePlayer.magicka, maxMagicka: session.livePlayer.maxMagicka,
-      fatigue: session.livePlayer.fatigue, maxFatigue: session.livePlayer.maxFatigue,
-      level: session.livePlayer.level, levelXp: session.livePlayer.levelXp,
-      skillPairs: session.livePlayer.skillPairs,
-      spellDurations: session.livePlayer.spellDurations,
-      readiedSpell: session.livePlayer.readiedSpell,
-      starFrost: session.livePlayer.starFrost,
-      specialEncounterResolved: session.livePlayer.specialEncounterResolved,
-    },
   });
 }
 
@@ -163,8 +106,8 @@ export function persistProgress() {
 // Dawnstar, and a correct accusation earns the StarFrost bonus.
 export function beginAmbush(correct) {
   session.ambush = createAmbush(correct);
-  session.livePlayer.specialEncounterResolved = true;
-  if (correct) session.livePlayer.starFrost = true;
+  session.player.specialEncounterResolved = true;
+  if (correct) grantStarFrost(session.player, session.world.data.items);
   session.pos = { ...NEW_GAME_START };
   persistProgress();
 }
@@ -181,39 +124,19 @@ function loseTown() {
   persistProgress();
 }
 
-function openEncounter({ chest, npc }) {
-  if (chest) showChest(chest);
-  else if (!npc) return;
-  else if (npc.type === 'eustacia') showEustacia(npc);
+function openNpc(npc) {
+  if (npc.type === 'eustacia') showEustacia(npc);
   else if (npc.type === 'champion') showChampion(npc);
   else showShop(npc);
 }
 
-// The six worn slots as sim/combat.js wants them.
-function equippedGear() {
-  const { items } = session.world.data;
-  const worn = loadCharacter()?.equipped || [];
-  return Array.from({ length: 6 }, (_, slot) => {
-    const idx = worn[slot];
-    return idx === null || idx === undefined ? null : { type: items.typeGroup[idx], value: items.tier[idx] };
-  });
-}
-
 function currentSim() {
-  if (session.sim?.world !== session.world || session.sim.player !== session.livePlayer) {
-    session.sim = createSim({
-      world: session.world,
-      player: session.livePlayer,
-      endurance: session.livePlayer.endurance,
-      spells: session.world.data.spells,
-    });
+  if (session.sim?.world !== session.world || session.sim.player !== session.player) {
+    session.sim = createSim({ world: session.world, player: session.player });
   }
   Object.assign(session.sim, {
     pos: session.pos,
-    mark: session.mark,
     ambush: session.ambush,
-    inventory: (loadCharacter()?.inventory || []).map((it) => it.index + 1),
-    equipped: equippedGear(),
     damageScale: difficultyMultiplier(loadDifficulty()),
     pending: {},
     dead: false,
@@ -225,18 +148,17 @@ export function closeView() {
   if (session.activeCleanup) { session.activeCleanup(); session.activeCleanup = null; }
 }
 
-const SAFE_CAMPING_INDEX = 95; // item id 96, Camp Ward
+export const rollDie = (n) => 1 + Math.floor(Math.random() * n);
 
-const rollDie = (n) => 1 + Math.floor(Math.random() * n);
-
-// Sounds, effects and saves for one tick's events. Returns what should happen
-// to the view: the effects to flash, and a screen to open instead, if any.
-function handleEvents(sim, events) {
+// Sounds and saves for one tick's events. Returns what should happen to the
+// view: the effects to flash, and a screen to open instead, if any.
+function handleEvents(events) {
   const flashes = [];
   let changed = false;
-  let encounter = null;
-  let died = false;
+  let npc = null;
+  let death = null;
   let ending = null;
+  let levelUp = false;
   for (const event of events) {
     switch (event.type) {
       case 'moved':
@@ -249,35 +171,53 @@ function handleEvents(sim, events) {
         if (event.outcome > 0) { sfx.hit(); flashes.push('monsterHit'); } else sfx.miss();
         break;
       case 'cast':
-        if (event.success && event.spellId === 21) sfx.heal();
-        else if (event.success && event.spellId === 16) sfx.paralyze();
+        if (event.spellId === 21) sfx.heal();
+        else if (event.spellId === 16) sfx.paralyze();
         else sfx.cast();
-        if (event.success) flashes.push(event.offensive ? 'spellHit' : 'selfSpell');
+        flashes.push(event.offensive ? 'spellHit' : 'selfSpell');
         break;
       case 'monsterDied': sfx.victory(); break;
-      case 'levelUp': sfx.levelUp(); break;
-      case 'daedricConjured': {
-        const { items } = session.world.data;
-        removeConjuredWeapon();
-        addItemToInventory(DAEDRIC_WEAPON_ITEM_INDEX, items.names[DAEDRIC_WEAPON_ITEM_INDEX]);
-        autoEquip(DAEDRIC_WEAPON_ITEM_INDEX, equipSlot(items, DAEDRIC_WEAPON_ITEM_INDEX));
-        sim.equipped = equippedGear();
-        break;
-      }
-      case 'daedricExpired':
-        removeConjuredWeapon();
-        sim.equipped = equippedGear();
-        break;
-      case 'safeCampingLost': removeCarriedItem(SAFE_CAMPING_INDEX); break;
-      case 'interact': encounter = event; continue;
+      case 'chestOpened': sfx.chest(); break;
+      case 'pickedUp': sfx.chest(); break;
+      case 'interact': npc = event.npc; continue;
+      case 'levelUp': levelUp = true; continue;
       case 'victory':
       case 'overrun': ending = event.type; break;
-      case 'death': died = true; break;
+      case 'death': death = event; break;
     }
     changed = true;
   }
   if (changed) persistProgress();
-  return { flashes, encounter, died, ending };
+  return { flashes, npc, death, ending, levelUp };
+}
+
+// Acts on anything that takes the game off the dungeon view. Returns whether
+// another screen was opened.
+export function leaveView({ npc, death, ending, levelUp }) {
+  if (ending === 'overrun') {
+    closeView();
+    loseTown();
+    sfx.defeat();
+    showOverrun();
+  } else if (death) {
+    closeView();
+    sfx.defeat();
+    showGameOver(death.lost);
+  } else if (ending === 'victory') {
+    closeView();
+    session.ambush = null;
+    persistProgress();
+    sfx.victory();
+    showVictory();
+  } else if (levelUp) {
+    closeView();
+    sfx.levelUp();
+    showLevelUp(() => mountDungeon());
+  } else if (npc) {
+    closeView();
+    openNpc(npc);
+  } else return false;
+  return true;
 }
 
 // Shows the dungeon view and runs the game clock until another screen opens.
@@ -300,33 +240,13 @@ export function mountDungeon(first = {}) {
 
   const stopClock = startClock((elapsedMs) => {
     sim.pos = session.pos;
-    sim.mark = session.mark;
     const taken = requests;
     requests = {};
     const events = step(sim, taken, elapsedMs, rollDie);
     session.pos = sim.pos;
-    session.mark = sim.mark;
 
-    const { flashes, encounter, died, ending } = handleEvents(sim, events);
-    if (ending === 'overrun') {
-      closeView();
-      loseTown();
-      sfx.defeat();
-      showOverrun();
-    } else if (died) {
-      closeView();
-      sfx.defeat();
-      showGameOver();
-    } else if (ending === 'victory') {
-      closeView();
-      session.ambush = null;
-      persistProgress();
-      sfx.victory();
-      showVictory();
-    } else if (encounter) {
-      closeView();
-      openEncounter(encounter);
-    } else view.draw(flashes);
+    const result = handleEvents(events);
+    if (!leaveView(result)) view.draw(result.flashes);
   });
 
   session.activeCleanup = () => {

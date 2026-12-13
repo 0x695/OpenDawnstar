@@ -7,6 +7,7 @@ import { CHAMPION_LEVELS } from './tables.js';
 
 export const WALL = 1;
 export const MONSTER = 2;
+export const BAG = 4;
 export const PORTAL = 8;
 export const CHEST = 16;
 export const NPC = 32;
@@ -103,17 +104,22 @@ export function createWorld(data, saved = {}) {
       let level = loaded.get(id);
       if (level) return level;
       level = id === CAMP_LEVEL ? buildCamp() : buildDungeon(id, data);
-      const { dead = [], opened = [], moved = {}, spawned = [] } = saved[id] || {};
+      const { dead = [], opened = [], moved = {}, spawned = [], bags = [] } = saved[id] || {};
       for (const m of level.monsters) {
         if (dead.includes(m.id)) { m.alive = false; m.hp = 0; }
-        else if (moved[m.id]) [m.x, m.y, m.hp] = moved[m.id];
+        else if (moved[m.id]) {
+          const [x, y, hp, marks] = moved[m.id];
+          Object.assign(m, { x, y, hp }, marks && { marks: { ...marks } });
+        }
       }
+      // Dropped bags (sim/inventory.js); copied so the save stays as loaded.
+      level.bags = bags.map((bag) => ({ ...bag, items: bag.items.map((e) => ({ ...e })) }));
       for (const c of level.chests) c.opened = opened.includes(c.id);
-      for (const [monsterId, type, x, y, hp] of spawned) {
+      for (const [monsterId, type, x, y, hp, marks] of spawned) {
         const { name, stats } = data.monsters[type - 1];
         level.monsters.push({
           id: monsterId, name, type, typeIdx: type, x, y, home: { x, y },
-          hp, maxHp: Math.max(1, stats[14] & 0xFF), alive: true,
+          hp, maxHp: Math.max(1, stats[14] & 0xFF), alive: true, ...(marks && { marks: { ...marks } }),
         });
       }
       loaded.set(id, level);
@@ -125,24 +131,28 @@ export function createWorld(data, saved = {}) {
 // Camp disturbances and ambushes add monsters the generator does not make.
 const isSpawned = (m) => String(m.id).startsWith('s');
 
-// Dead monsters, opened chests, monsters that walked or were hurt ([x, y, hp])
-// and living spawned ones ([id, type, x, y, hp]), for every level visited now
+// Dead monsters, opened chests, monsters that walked, were hurt or carry a
+// spell's mark ([x, y, hp, marks?]), living spawned ones
+// ([id, type, x, y, hp, marks?]) and dropped bags, for every level visited now
 // or earlier.
 export function worldChanges(world) {
   const changes = { ...world.saved };
+  const marked = (m) => (m.marks ? [m.marks] : []);
   for (const [id, level] of world.loaded) {
     const generated = level.monsters.filter((m) => !isSpawned(m));
     const dead = generated.filter((m) => !m.alive).map((m) => m.id);
     const opened = level.chests.filter((c) => c.opened).map((c) => c.id);
     const moved = Object.fromEntries(generated
-      .filter((m) => m.alive && (m.x !== m.home.x || m.y !== m.home.y || m.hp !== m.maxHp))
-      .map((m) => [m.id, [m.x, m.y, m.hp]]));
+      .filter((m) => m.alive && (m.x !== m.home.x || m.y !== m.home.y || m.hp !== m.maxHp || m.marks))
+      .map((m) => [m.id, [m.x, m.y, m.hp, ...marked(m)]]));
     const hasMoved = Object.keys(moved).length > 0;
     const spawned = level.monsters.filter((m) => isSpawned(m) && m.alive)
-      .map((m) => [m.id, m.type, m.x, m.y, m.hp]);
-    if (dead.length || opened.length || hasMoved || spawned.length) {
+      .map((m) => [m.id, m.type, m.x, m.y, m.hp, ...marked(m)]);
+    const { bags = [] } = level;
+    if (dead.length || opened.length || hasMoved || spawned.length || bags.length) {
       changes[id] = hasMoved ? { dead, opened, moved } : { dead, opened };
       if (spawned.length) changes[id].spawned = spawned;
+      if (bags.length) changes[id].bags = bags;
     } else delete changes[id];
   }
   return changes;
@@ -184,6 +194,7 @@ export function npcAt(world, { level, x, y }) {
 export function flagsAt(world, level, x, y) {
   const at = { level, x, y };
   let flags = world.level(level).tiles[x][y] & ~(MONSTER | CHEST);
+  if (world.level(level).bags?.some((b) => b.x === x && b.y === y)) flags |= BAG;
   if (monsterAt(world, at)) flags |= MONSTER;
   if (chestAt(world, at)) flags |= CHEST;
   return flags;

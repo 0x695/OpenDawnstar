@@ -1,12 +1,17 @@
-import { saveCharacter, addItemToInventory, autoEquip, clearProgress, saveQuestState } from '../save.js';
-import { isEquippable, equipSlot } from '../items.js';
-import { CLASS_STATS, CLASS_SKILLS, computeCoreStats } from '../wikiData.js';
+import { saveCharacter, clearProgress, saveQuestState } from '../save.js';
+import { CLASS_STATS, CLASS_SKILLS } from '../wikiData.js';
 import { newQuestState } from '../quest.js';
 import { loadCharData, loadItemData } from '../data.js';
 import { render, session } from '../session.js';
-import { initLivePlayer, enterCamp, resetRun } from '../play.js';
+import { enterCamp, resetRun } from '../play.js';
+import { derivedMaxima } from '../sim/advance.js';
+import { grantStartingItems } from '../sim/inventory.js';
+import { createPlayer } from '../sim/player.js';
 import { NEW_GAME_START } from '../sim/world.js';
 import { showMainMenu } from './menus.js';
+import { escapeHtml } from './ui.js';
+
+const maximaOf = (row) => derivedMaxima(row.slice(2, 10), row[10]);
 
 export async function showClassSelect() {
   const data = await loadCharData();
@@ -23,16 +28,16 @@ export async function showClassSelect() {
   const wrap = document.getElementById('classes');
   names.forEach((name, idx) => {
     const stats = CLASS_STATS[name];
-    const core = computeCoreStats(data.classStats[idx]);
+    const core = maximaOf(data.classStats[idx]);
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'class-card' + (idx === session.selectedClassIndex ? ' selected' : '');
     card.innerHTML = `
       <span class="card-title">${name} <span style="opacity:.6;font-weight:normal">(${stats.race})</span></span>
       <span class="stats">
-        <span>Health ${core.health}</span>
-        <span>Magicka ${core.magicka}</span>
-        <span>Fatigue ${core.fatigue}</span>
+        <span>Health ${core.maxHp}</span>
+        <span>Magicka ${core.maxMagicka}</span>
+        <span>Fatigue ${core.maxFatigue}</span>
       </span>
     `;
     card.addEventListener('click', () => {
@@ -68,7 +73,7 @@ export async function showClassInfo() {
   const idx = session.selectedClassIndex;
   const name = data.classNames[idx];
   const stats = CLASS_STATS[name];
-  const core = computeCoreStats(data.classStats[idx]);
+  const core = maximaOf(data.classStats[idx]);
   const skills = CLASS_SKILLS[name];
   const attrRow = ['str', 'int', 'wil', 'agi', 'spd', 'end', 'per', 'luc']
     .map((k) => `<span>${k.toUpperCase()} ${stats[k]}</span>`).join(' ');
@@ -77,7 +82,7 @@ export async function showClassInfo() {
     <h1>${name}</h1>
     <div class="sub">
       <div><strong>Race:</strong> ${stats.race}</div>
-      <div><strong>Health:</strong> ${core.health} &nbsp; <strong>Magicka:</strong> ${core.magicka} &nbsp; <strong>Fatigue:</strong> ${core.fatigue}</div>
+      <div><strong>Health:</strong> ${core.maxHp} &nbsp; <strong>Magicka:</strong> ${core.maxMagicka} &nbsp; <strong>Fatigue:</strong> ${core.maxFatigue}</div>
       <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;opacity:.85">${attrRow}</div>
       <div style="margin-top:12px"><strong>Starting Skills</strong>${skillRows}</div>
       <div style="margin-top:12px"><strong>Starting Gear:</strong> ${stats.armor}, ${stats.weapon}</div>
@@ -109,16 +114,16 @@ export function showNameEntry() {
       err.textContent = "Your character name must be at least 3 letters";
       return;
     }
-    const data = await loadCharData();
-    const className = data.classNames[session.selectedClassIndex];
-    saveCharacter({ name: val, className, classIndex: session.selectedClassIndex, gold: 100, inventory: [] });
+    const [data, items] = await Promise.all([loadCharData(), loadItemData()]);
+    const idx = session.selectedClassIndex;
+    const player = createPlayer(val, data.classStats[idx]);
+    grantStartingItems(player, items);
+    saveCharacter(player);
     clearProgress(); // fresh character shouldn't inherit a previous one's in-dungeon state
     resetRun(); // nor a previous one's world
     session.questState = newQuestState(); // fresh traitor mystery per playthrough
     saveQuestState(session.questState);
-    await grantStartingGear(className);
-    await initLivePlayer(val, className, session.selectedClassIndex);
-    showCharacterCreated(val, className);
+    showCharacterCreated(val, data.classNames[idx]);
   };
   document.getElementById('ok').addEventListener('click', confirm);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') confirm(); });
@@ -129,7 +134,7 @@ export function showCharacterCreated(name, className) {
   const stats = CLASS_STATS[className];
   render(`
     <h1>Character Created!</h1>
-    <p class="sub">${name} the ${className} of ${stats.race} awaits Dawnstar,
+    <p class="sub">${escapeHtml(name)} the ${className} of ${stats.race} awaits Dawnstar,
     armed with a ${stats.weapon} and ${stats.armor}${stats.spells.length ? `, knowing ${stats.spells.join(', ')}` : ''}.</p>
     <div class="btn-row" style="flex-direction:column;align-items:stretch">
       <button class="btn" id="enter">Enter Dawnstar</button>
@@ -138,15 +143,4 @@ export function showCharacterCreated(name, className) {
   `);
   document.getElementById('menu').addEventListener('click', showMainMenu);
   document.getElementById('enter').addEventListener('click', () => enterCamp(NEW_GAME_START));
-}
-
-export async function grantStartingGear(className) {
-  const items = await loadItemData();
-  const stats = CLASS_STATS[className];
-  for (const gearName of [stats.weapon, stats.armor]) {
-    const idx = items.names.indexOf(gearName);
-    if (idx === -1) continue; // flavor name didn't match an itemsin.json entry — skip rather than guess
-    addItemToInventory(idx, gearName);
-    if (isEquippable(items, idx)) autoEquip(idx, equipSlot(items, idx));
-  }
 }

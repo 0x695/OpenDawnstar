@@ -6,11 +6,10 @@ export const app = document.getElementById('app');
 // Everything the screens share while a game is running.
 export const session = {
   selectedClassIndex: 0,
-  livePlayer: null, // the character in play: vitals, level, skills, spells
+  player: null, // the character: the record of docs/spec/state.md, saved as is
   world: null, // every level and what has changed in it (sim/world.js)
   sim: null, // the real-time state around the world (sim/step.js)
   pos: null, // { level, x, y, facing }
-  mark: null, // where the last camp portal was entered
   ambush: null, // the attack waves after the accusation, while they run
   viewMode: 'fp', // 'fp' = first-person (default), 'map' = top-down fallback
   questState: null,
