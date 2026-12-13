@@ -26,22 +26,22 @@ or the game running in KEmulator, before building it.
 - [x] Continuing a game could reset the character to level 1
 - [x] Camp used the ice textures
 - [x] Credits named a repacker instead of Vir2L Studios
-- [ ] Page is wider than a phone screen; buttons fall below the fold
-- [ ] Class and difficulty cards can't be selected with the keyboard
+- [x] Page is wider than a phone screen; buttons fall below the fold
+- [x] Class and difficulty cards can't be selected with the keyboard
 - [ ] "Load Game" is meaningless next to autosave on every move
 
 ### 1.1 Groundwork
 
-- [ ] Automated tests for formulas, dungeon generation and save/load
-- [ ] Split `src/main.js` into screens, game state and rules
-- [ ] Versioned save format, so later changes don't break existing saves
+- [x] Automated tests for formulas, dungeon generation and save/load
+- [x] Split `src/main.js` into screens, game state and rules
+- [x] Versioned save format, so later changes don't break existing saves
 
 ### 1.2 World
 
-- [ ] Link dungeons by the north/east/south/west table in `geomin.json`
-- [ ] Walk across level borders, including seeing into the next level
-- [ ] Place the four champions inside dungeons 3, 12, 21 and 30
-- [ ] Remove or hide the extra dungeon 1, which the original doesn't have
+- [x] Link dungeons by the north/east/south/west table in `geomin.json`
+- [x] Walk across level borders, including seeing into the next level
+- [x] Place the four champions inside dungeons 3, 12, 21 and 30
+- [x] Remove or hide the extra dungeon 1, which the original doesn't have
 
 ### 1.3 Real-time play
 

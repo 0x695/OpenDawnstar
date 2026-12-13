@@ -90,6 +90,14 @@ body {
 }
 .btn:hover { background: #4a3c28; }
 .btn.secondary { border-color: #4a3c28; background: #241d16; }
+/* Phones: let the button rows wrap instead of pushing the page wider than the screen. */
+@media (max-width: 560px) {
+  .btn-row { flex-wrap: wrap; }
+  canvas { max-width: 100%; }
+  /* In the dungeon view, keep the movement pad on the first screenful. */
+  .screen:has(.touch-pad) > p.sub { display: none; }
+  .screen:has(.touch-pad) > canvas { max-height: 50vh; width: auto !important; }
+}
 .class-card {
   border: 1px solid #4a3c28;
   border-radius: 3px;
@@ -98,8 +106,20 @@ body {
   background: #241d16;
   cursor: pointer;
 }
+/* Selectable cards are real buttons: same look, but block-level, left-aligned text. */
+button.class-card {
+  display: block;
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+button.class-card:focus-visible { outline: 2px solid #b5ecf6; outline-offset: 2px; }
 .class-card.selected { border-color: #cbaa5c; background: #35291b; }
-.class-card h3 { margin: 0 0 4px; color: #cbaa5c; font-size: 1.05em; }
+.class-card h3, .class-card .card-title { margin: 0 0 4px; color: #cbaa5c; font-size: 1.05em; }
+.class-card .card-title { display: block; font-weight: bold; }
 .class-card .stats { font-size: .8em; opacity: .75; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .stub-note {
   margin-top: 30px;

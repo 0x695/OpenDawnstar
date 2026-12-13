@@ -6,11 +6,27 @@ const PREFIX = 'dawnstar_';
 
 // Bump SAVE_VERSION when the shape of anything stored below changes, and add
 // the step that upgrades the previous version to MIGRATIONS.
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 // MIGRATIONS[n] upgrades a version n save to version n + 1.
 const MIGRATIONS = [
   () => {}, // 0 -> 1: saves from before versioning already have this shape
+  // 1 -> 2: progress is per level. The dungeon layouts changed, so positions,
+  // kills and chests inside them mean nothing now; only a camp position
+  // carries over. "Dungeon 1" no longer exists and becomes the camp.
+  () => {
+    const old = readJson('progress');
+    if (!old) return;
+    const inCamp = old.scene === 'camp';
+    const level = !inCamp && old.dungeonIndex >= 2 && old.dungeonIndex <= 37 ? old.dungeonIndex : 1;
+    saveProgress({
+      level,
+      pos: inCamp ? old.playerPos || null : null,
+      mark: null,
+      levels: {},
+      player: old.player,
+    });
+  },
 ];
 
 export function migrateSaves() {
@@ -77,11 +93,9 @@ export function hasSavedGame() {
   return !!localStorage.getItem(PREFIX + 'character');
 }
 
-// In-dungeon (or in-camp) progress: scene, which dungeon, player position/
-// facing, HP/Magicka/Fatigue/level/skills, which monsters are dead and
-// which chests are opened. Dungeons themselves aren't saved — they're
-// deterministic from the seed (dungeonIndex), so on resume we just
-// regenerate the same layout and re-apply these deltas.
+// Progress: position, camp portal mark, player vitals and skills, and per level
+// which monsters are dead and which chests are opened. Layouts are not saved:
+// they are regenerated from their seeds and these changes re-applied.
 export function saveProgress(state) {
   localStorage.setItem(PREFIX + 'progress', JSON.stringify(state));
 }
@@ -102,6 +116,30 @@ export function saveQuestState(state) {
 
 export function loadQuestState() {
   return readJson('quest');
+}
+
+// The one manual save: a copy of everything a playthrough stores, apart from
+// the autosave that Continue reads.
+const SLOT_PARTS = ['character', 'progress', 'quest'];
+
+export function writeSaveSlot() {
+  const slot = Object.fromEntries(SLOT_PARTS.map((part) => [part, readJson(part)]));
+  localStorage.setItem(PREFIX + 'slot', JSON.stringify(slot));
+}
+
+export function loadSaveSlot() {
+  return readJson('slot');
+}
+
+// Puts the manual save back in place of the autosave.
+export function restoreSaveSlot() {
+  const slot = loadSaveSlot();
+  if (!slot || !slot.character) return false;
+  for (const part of SLOT_PARTS) {
+    if (slot[part]) localStorage.setItem(PREFIX + part, JSON.stringify(slot[part]));
+    else localStorage.removeItem(PREFIX + part);
+  }
+  return true;
 }
 
 // Difficulty setting — not from the original (no such system exists in

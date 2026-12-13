@@ -8,7 +8,7 @@
 //   attrs[6]  = monster defense (vs player attack)
 //   attrs[7]  = monster "hit_skill" used as the delta baseline
 //   attrs[8]  = monster armor            attrs[11] = ailment id (unused, no ailment system)
-//   attrs[14] = HP (also the spawn HP, confirmed in dungeonGenReal.js)
+//   attrs[14] = HP (also the spawn HP, confirmed in sim/world.js)
 //
 // spell_effect_active(N) IS now ported (see spellEffects.js) for the two
 // buff spells the game's classes actually know: Frenzy (real duration

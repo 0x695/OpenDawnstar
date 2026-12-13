@@ -5,6 +5,7 @@ import { attemptChampionAction, trainSkill, accuseTraitor, CHAMPION_NAMES, CHAMP
 import { loadCharData, loadItemData, loadNpcStrings } from '../data.js';
 import { render, ensureQuestState, persistQuestState, session } from '../session.js';
 import { enterCamp, mountDungeon } from '../play.js';
+import { NEW_GAME_START } from '../sim/world.js';
 
 export async function showShop(npc) {
   const items = await loadItemData();
@@ -107,7 +108,7 @@ export function showAccusationResult(accusedIdx, correct) {
     <div class="btn-row"><button class="btn" id="menu">Continue</button></div>
   `);
   correct ? sfx.victory() : sfx.defeat();
-  document.getElementById('menu').addEventListener('click', () => enterCamp());
+  document.getElementById('menu').addEventListener('click', () => enterCamp(NEW_GAME_START));
 }
 
 export async function showChampion(npc) {

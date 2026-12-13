@@ -1,4 +1,4 @@
-import { saveCharacter, loadCharacter, addItemToInventory, addGold, autoEquip, clearProgress, loadDifficulty, difficultyMultiplier } from '../save.js';
+import { saveCharacter, loadCharacter, addItemToInventory, addGold, autoEquip, loadDifficulty, difficultyMultiplier } from '../save.js';
 import { playerAttack, monsterAttack } from '../combat.js';
 import { castDamage, castHeal, castParalyze, castFrenzy, castDaedricWeapon } from '../spells.js';
 import { DAEDRIC_WEAPON_ITEM_INDEX } from '../spellEffects.js';
@@ -8,6 +8,7 @@ import { loadMonsterSprites, drawLayeredMonster } from '../monsterSprites.js';
 import { loadMonsterData, loadItemData, loadSpellData } from '../data.js';
 import { render, session } from '../session.js';
 import { ensureLivePlayer, enterCamp, persistProgress, mountDungeon } from '../play.js';
+import { RETURN_POINT } from '../sim/world.js';
 
 export async function drawCombatMonster(monster) {
   const canvas = document.getElementById('combat-canvas');
@@ -153,20 +154,21 @@ export async function showGameOver() {
     c.inventory = kept;
     saveCharacter(c);
   }
+  // Save the wake-up straight away, so closing the page here changes nothing.
+  // Dead monsters, opened chests and the camp mark all survive death.
+  session.livePlayer.hp = session.livePlayer.maxHp;
+  if (session.livePlayer.maxMagicka) session.livePlayer.magicka = session.livePlayer.maxMagicka;
+  if (session.livePlayer.maxFatigue) session.livePlayer.fatigue = session.livePlayer.maxFatigue;
+  session.pos = { ...RETURN_POINT };
+  persistProgress();
   render(`
     <h1>You have fallen</h1>
     <p class="sub">A scout found you, but not before someone picked over your corpse. At least you are healthy now.</p>
     ${lostCount > 0 ? `<p class="sub" style="opacity:.75">You lost ${lostCount} unequipped item${lostCount === 1 ? '' : 's'} to looters. Equipped gear and Gift Items were safe.</p>` : ''}
     <div class="btn-row"><button class="btn" id="menu">Continue</button></div>
   `);
-  document.getElementById('menu').addEventListener('click', () => {
-    session.livePlayer.hp = session.livePlayer.maxHp;
-    if (session.livePlayer.maxMagicka) session.livePlayer.magicka = session.livePlayer.maxMagicka;
-    if (session.livePlayer.maxFatigue) session.livePlayer.fatigue = session.livePlayer.maxFatigue;
-    session.currentDungeon = null; // regenerate fresh on next entry
-    clearProgress(); // resuming into "just defeated" wouldn't make sense
-    enterCamp(); // you wake up in front of Eustacia in Dawnstar, not the main menu
-  });
+  // You wake up in front of Eustacia in Dawnstar, not the main menu.
+  document.getElementById('menu').addEventListener('click', () => enterCamp());
 }
 
 export async function showChest(chest) {

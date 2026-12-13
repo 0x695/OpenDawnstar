@@ -1,9 +1,10 @@
-import { loadCharacter, loadProgress } from '../save.js';
+import { loadCharacter, loadSaveSlot, writeSaveSlot, restoreSaveSlot } from '../save.js';
 import { itemName, SLOT_NAMES } from '../items.js';
 import { sfx } from '../audio.js';
 import { loadCharData, loadItemData, loadSpellData } from '../data.js';
-import { render, session } from '../session.js';
-import { ensureLivePlayer, enterCamp, enterDungeon, persistProgress, mountDungeon } from '../play.js';
+import { render, session, persistQuestState } from '../session.js';
+import { persistProgress, mountDungeon, resetRun, resumeGame } from '../play.js';
+import { levelName } from '../sim/world.js';
 import { showMainMenu, showHelpStub } from './menus.js';
 
 // In-game Options menu, styled to match the original's actual UI (a
@@ -107,6 +108,8 @@ export async function showSpellsList(backTo) {
 
 export function saveGameAction() {
   persistProgress();
+  persistQuestState();
+  writeSaveSlot();
   sfx.gold();
   render(`
     <div class="og-menu">
@@ -119,24 +122,24 @@ export function saveGameAction() {
 }
 
 export function loadGameAction() {
-  const progress = loadProgress();
+  const slot = loadSaveSlot();
+  const where = slot && slot.progress ? ` in ${levelName(slot.progress.level)}` : '';
   render(`
     <div class="og-menu">
       <div class="og-menu-header">Load Game</div>
       <div class="og-menu-body"><div class="og-content">
-        <p>${progress ? 'Reload your last save? Anything since then in this session will be lost.' : 'No saved game found.'}</p>
+        <p>${slot ? `Load ${slot.character.name}${where}? Anything since that save will be lost.` : 'No saved game found.'}</p>
       </div></div>
-      <div class="og-menu-footer"><button id="og-back">Back</button>${progress ? '<button id="og-confirm">Load</button>' : '<span></span>'}</div>
+      <div class="og-menu-footer"><button id="og-back">Back</button>${slot ? '<button id="og-confirm">Load</button>' : '<span></span>'}</div>
     </div>
   `);
   document.getElementById('og-back').addEventListener('click', () => { sfx.click(); showOptionsMenu(); });
   const confirmBtn = document.getElementById('og-confirm');
-  if (confirmBtn) confirmBtn.addEventListener('click', async () => {
+  if (confirmBtn) confirmBtn.addEventListener('click', () => {
     sfx.door();
-    await ensureLivePlayer();
-    if (progress.player) Object.assign(session.livePlayer, progress.player);
-    if (progress.scene === 'camp') enterCamp(progress);
-    else enterDungeon(progress.dungeonIndex, progress.dungeonTitle || `Dungeon ${progress.dungeonIndex}`, progress);
+    if (!restoreSaveSlot()) return;
+    resetRun();
+    resumeGame();
   });
 }
 
@@ -152,7 +155,7 @@ export function quitGameAction() {
   document.getElementById('og-confirm').addEventListener('click', () => {
     sfx.click();
     persistProgress();
-    session.currentDungeon = null;
+    resetRun();
     showMainMenu();
   });
 }

@@ -1,8 +1,9 @@
 import { setFlag, hasSavedGame, loadCharacter, loadProgress, saveDifficulty, loadDifficulty } from '../save.js';
 import { sfx, setMuted, isMuted } from '../audio.js';
 import { loadHelpSections } from '../data.js';
-import { render, session } from '../session.js';
-import { ensureLivePlayer, enterCamp, enterDungeon, showDungeonSelect } from '../play.js';
+import { render } from '../session.js';
+import { enterCamp, resetRun, resumeGame, showDungeonSelect } from '../play.js';
+import { NEW_GAME_START, levelName } from '../sim/world.js';
 import { showClassSelect } from './creation.js';
 import { showInventory } from './options.js';
 
@@ -69,10 +70,11 @@ export function showSettings() {
   `);
   const wrap = document.getElementById('diff-options');
   options.forEach(([value, label, desc]) => {
-    const card = document.createElement('div');
+    const card = document.createElement('button');
+    card.type = 'button';
     card.className = 'class-card' + (value === current ? ' selected' : '');
     card.style.cursor = 'pointer';
-    card.innerHTML = `<h3>${label}</h3><div class="stats"><span>${desc}</span></div>`;
+    card.innerHTML = `<span class="card-title">${label}</span><span class="stats"><span>${desc}</span></span>`;
     card.addEventListener('click', () => {
       saveDifficulty(value);
       sfx.click();
@@ -80,6 +82,9 @@ export function showSettings() {
     });
     wrap.appendChild(card);
   });
+  // Re-rendering replaces the cards, so put focus back on the selected one.
+  const selectedCard = wrap.querySelector('.class-card.selected');
+  if (selectedCard) selectedCard.focus();
   document.getElementById('back').addEventListener('click', showMainMenu);
 }
 
@@ -93,11 +98,10 @@ export function showContinue() {
     document.getElementById('back').addEventListener('click', showMainMenu);
     return;
   }
+  resetRun(); // continue from what is stored, not from this page's last game
   const c = loadCharacter();
   const progress = loadProgress();
-  const resumeLabel = progress
-    ? (progress.scene === 'camp' ? 'Resume in Dawnstar' : `Resume in ${progress.dungeonTitle || 'Dungeon ' + progress.dungeonIndex}`)
-    : null;
+  const resumeLabel = progress ? `Resume in ${levelName(progress.level)}` : null;
   render(`
     <h1>Continue Game</h1>
     <p class="sub">${c.name}, the ${c.className} &mdash; ${c.gold || 0} gold</p>
@@ -110,19 +114,11 @@ export function showContinue() {
     </div>
   `);
   document.getElementById('back').addEventListener('click', showMainMenu);
-  document.getElementById('enter').addEventListener('click', () => enterCamp());
+  document.getElementById('enter').addEventListener('click', () => enterCamp(NEW_GAME_START));
   document.getElementById('travel').addEventListener('click', () => showDungeonSelect());
   document.getElementById('inventory').addEventListener('click', () => showInventory(showContinue));
   if (resumeLabel) {
-    document.getElementById('resume').addEventListener('click', async () => {
-      await ensureLivePlayer();
-      if (progress.player) Object.assign(session.livePlayer, progress.player);
-      if (progress.scene === 'camp') {
-        enterCamp(progress);
-      } else {
-        enterDungeon(progress.dungeonIndex, progress.dungeonTitle || `Dungeon ${progress.dungeonIndex}`, progress);
-      }
-    });
+    document.getElementById('resume').addEventListener('click', () => resumeGame());
   }
 }
 

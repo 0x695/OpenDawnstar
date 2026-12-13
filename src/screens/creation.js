@@ -4,7 +4,8 @@ import { CLASS_STATS, CLASS_SKILLS, computeCoreStats } from '../wikiData.js';
 import { newQuestState } from '../quest.js';
 import { loadCharData, loadItemData } from '../data.js';
 import { render, session } from '../session.js';
-import { initLivePlayer, enterCamp } from '../play.js';
+import { initLivePlayer, enterCamp, resetRun } from '../play.js';
+import { NEW_GAME_START } from '../sim/world.js';
 import { showMainMenu } from './menus.js';
 
 export async function showClassSelect() {
@@ -23,15 +24,16 @@ export async function showClassSelect() {
   names.forEach((name, idx) => {
     const stats = CLASS_STATS[name];
     const core = computeCoreStats(data.classStats[idx]);
-    const card = document.createElement('div');
+    const card = document.createElement('button');
+    card.type = 'button';
     card.className = 'class-card' + (idx === session.selectedClassIndex ? ' selected' : '');
     card.innerHTML = `
-      <h3>${name} <span style="opacity:.6;font-weight:normal">(${stats.race})</span></h3>
-      <div class="stats">
+      <span class="card-title">${name} <span style="opacity:.6;font-weight:normal">(${stats.race})</span></span>
+      <span class="stats">
         <span>Health ${core.health}</span>
         <span>Magicka ${core.magicka}</span>
         <span>Fatigue ${core.fatigue}</span>
-      </div>
+      </span>
     `;
     card.addEventListener('click', () => {
       session.selectedClassIndex = idx;
@@ -39,6 +41,9 @@ export async function showClassSelect() {
     });
     wrap.appendChild(card);
   });
+  // Re-rendering replaces the cards, so put focus back on the selected one.
+  const selectedCard = wrap.querySelector('.class-card.selected');
+  if (selectedCard) selectedCard.focus();
   document.getElementById('back').addEventListener('click', showMainMenu);
   document.getElementById('next').addEventListener('click', showCharacterMain);
 }
@@ -108,9 +113,9 @@ export function showNameEntry() {
     const className = data.classNames[session.selectedClassIndex];
     saveCharacter({ name: val, className, classIndex: session.selectedClassIndex, gold: 100, inventory: [] });
     clearProgress(); // fresh character shouldn't inherit a previous one's in-dungeon state
+    resetRun(); // nor a previous one's world
     session.questState = newQuestState(); // fresh traitor mystery per playthrough
     saveQuestState(session.questState);
-    session.currentDungeon = null;
     await grantStartingGear(className);
     await initLivePlayer(val, className, session.selectedClassIndex);
     showCharacterCreated(val, className);
@@ -132,7 +137,7 @@ export function showCharacterCreated(name, className) {
     </div>
   `);
   document.getElementById('menu').addEventListener('click', showMainMenu);
-  document.getElementById('enter').addEventListener('click', () => enterCamp());
+  document.getElementById('enter').addEventListener('click', () => enterCamp(NEW_GAME_START));
 }
 
 export async function grantStartingGear(className) {

@@ -22,15 +22,16 @@ const STRIP_X = [0, 0, 36, 72, 90, 108, 126, 144, 158, 176, 194, 212];
 
 // -- layered monster/NPC compositing, verbatim from the reference's
 // canvas.py (itself a port of e.java's AD/A/G tables and e.c(Graphics,...))
-import { MONSTER_O_FILES, blitFrame, drawLayeredMonster, drawGenericNpc } from './monsterSprites.js';
+import { MONSTER_O_FILES, drawLayeredMonster, drawGenericNpc } from './monsterSprites.js';
+import {
+  CAMP_LEVEL, WALL, MONSTER, PORTAL, CHEST, NPC, GATE,
+  levelName, locate, viewFlags, monsterAt, chestAt, npcAt,
+} from './sim/world.js';
 
 const VIEW_W = 180;   // 10 columns x 18px
 const VIEW_H = 176;   // matches wallsr.png/wallsi.png height
 const PANEL_H = 52;   // matches panel.png height
 const CANVAS_H = VIEW_H + PANEL_H;
-
-// facing: 1 = north (-y), 2 = east (+x), 3 = south (+y), 4 = west (-x)
-const FACING_DELTA = { 1: [0, -1], 2: [1, 0], 3: [0, 1], 4: [-1, 0] };
 
 function loadImage(src) {
   return new Promise((resolve) => {
@@ -41,11 +42,11 @@ function loadImage(src) {
   });
 }
 
-export async function mountFirstPersonView(container, dungeon, opts) {
-  const { title, onExit, onMonster, onChest, onLeave, onPortal, onNpc, onMove, onOptions, player: playerStats } = opts;
+export async function mountFirstPersonView(container, opts) {
+  const { world, getPos, onStep, onTurn, onAct, onLeave, onOptions, player: playerStats } = opts;
   container.innerHTML = `
     <div class="screen">
-      <h1>${title || 'Dungeon ' + dungeon.index}</h1>
+      <h1 id="fp-title"></h1>
       <p class="sub" style="opacity:.65">Arrows/WASD to move and turn, or use the pad below. Space/Enter/the middle button acts on what's ahead. Press * or M (or the button below) to resize the minimap.</p>
       <canvas id="fp-canvas" width="${VIEW_W}" height="${CANVAS_H}"
         style="width:100%;max-width:360px;image-rendering:pixelated;border:1px solid #4a3c28;display:block;margin:0 auto;background:#000;"></canvas>
@@ -60,7 +61,7 @@ export async function mountFirstPersonView(container, dungeon, opts) {
         <button class="touch-btn" id="tp-back" aria-label="Back">\u2193</button>
         <div></div>
       </div>
-      <div class="btn-row"><button class="btn secondary" id="fp-leave">Leave Dungeon</button><button class="btn secondary" id="view-toggle">Map View</button><button class="btn secondary" id="radar-size">Minimap Size</button><button class="btn secondary" id="fp-options">Options</button></div>
+      <div class="btn-row"><button class="btn secondary" id="fp-leave">Leave</button><button class="btn secondary" id="view-toggle">Map View</button><button class="btn secondary" id="radar-size">Minimap Size</button><button class="btn secondary" id="fp-options">Options</button></div>
     </div>
   `;
 
@@ -79,16 +80,12 @@ export async function mountFirstPersonView(container, dungeon, opts) {
     ...MONSTER_O_FILES.map((f) => loadImage('assets/img/' + f)),
   ]);
 
-  const player = dungeon.playerPos3d || { x: dungeon.start.x, y: dungeon.start.y, facing: 1 };
-  dungeon.playerPos3d = player;
-  // Camp uses the non-ice (brick) set. It is level 1 in the original, but
-  // index 0 here (see campAsDungeonShape).
-  const isIce = dungeon.index !== 0;
+  let player = getPos();
+  let popup = '';
+  let popupTimer = null;
 
-  function cellAt(x, y) {
-    if (y < 0 || y >= dungeon.size || x < 0 || x >= dungeon.size) return 0;
-    return dungeon.grid[y][x];
-  }
+  // Flags at view coordinates, which may lie across a level border.
+  const cellAt = (x, y) => viewFlags(world, player.level, x, y);
 
   function seeTile(dx, depth) {
     const [x, y] = aheadCoords(dx, depth);
@@ -118,7 +115,7 @@ export async function mountFirstPersonView(container, dungeon, opts) {
   let wallAq = false;
   let wallU = false;
 
-  function blitWallSlice(stripIdx, dstX) {
+  function blitWallSlice(stripIdx, dstX, img, dstY = 0) {
     if (stripIdx < 0 || stripIdx >= STRIP_X.length) return;
     const srcOff = STRIP_X[stripIdx];
     let extra = 0;
@@ -131,13 +128,12 @@ export async function mountFirstPersonView(container, dungeon, opts) {
         if (wallU) { wallU = false; extra = -18; } else { wallU = true; }
       }
     }
-    const img = isIce ? wallsI : wallsR;
     if (!img) return;
     ctx.save();
     ctx.beginPath();
     ctx.rect(dstX, 0, 18, VIEW_H);
     ctx.clip();
-    ctx.drawImage(img, dstX - srcOff + extra, 0);
+    ctx.drawImage(img, dstX - srcOff + extra, dstY);
     ctx.restore();
   }
 
@@ -145,18 +141,25 @@ export async function mountFirstPersonView(container, dungeon, opts) {
     for (const [wallType, subIdx, dxRaw, depth] of WALL_TABLE[tableCol]) {
       const dx = side === -1 ? dxRaw : -dxRaw;
       const cell = seeTile(dx, depth);
-      if (cell === 0) { // wall
-        blitWallSlice(stripIndex(wallType, subIdx, side), dstX);
+      if (cell & WALL) {
+        const walls = player.level === CAMP_LEVEL ? wallsR : wallsI;
+        blitWallSlice(stripIndex(wallType, subIdx, side), dstX, walls);
+        return;
+      }
+      if (cell & GATE) {
+        blitWallSlice(stripIndex(wallType, subIdx, side), dstX, gate, 8);
         return;
       }
     }
   }
 
   function draw() {
+    player = getPos();
+    container.querySelector('#fp-title').textContent = levelName(player.level);
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, VIEW_W, CANVAS_H);
 
-    const floorImg = isIce ? floorIce : floor;
+    const floorImg = player.level === CAMP_LEVEL ? floor : floorIce;
     if (floorImg) {
       for (let i = 0; i < 5; i++) ctx.drawImage(floorImg, i * 36, 0);
     }
@@ -166,22 +169,18 @@ export async function mountFirstPersonView(container, dungeon, opts) {
     for (let col = 0; col < 5; col++) drawWallColumn(col, col * 18, -1);
     for (let col = 5; col < 10; col++) drawWallColumn(9 - col, col * 18, 1);
 
-    // monster/chest/NPC directly ahead
-    const ahead = seeTile(0, 1);
-    if (ahead === 5) {
-      const monster = findMonster(...aheadCoords(0, 1));
-      if (monster && monster.typeIdx) {
+    // monster/chest/NPC directly ahead; those past a border are not drawn
+    const [ax, ay] = aheadCoords(0, 1);
+    const there = locate(world.data.geom, player.level, ax, ay);
+    if (there && there.level === player.level) {
+      const monster = monsterAt(world, there);
+      const npc = npcAt(world, there);
+      if (monster) {
         drawLayeredMonster(ctx, monsterO, monster.typeIdx);
-      } else {
-        ctx.fillStyle = 'rgba(138,47,47,0.35)';
-        ctx.fillRect(54, 40, 72, 90);
-      }
-    } else if (ahead === 6 && chestImg) {
-      ctx.drawImage(chestImg, (VIEW_W - chestImg.width) / 2, VIEW_H - chestImg.height - 10);
-    } else if (ahead === 8) {
-      const npc = findNpc(...aheadCoords(0, 1));
-      drawGenericNpc(ctx, monsterO);
-      if (npc) {
+      } else if (chestAt(world, there)) {
+        if (chestImg) ctx.drawImage(chestImg, (VIEW_W - chestImg.width) / 2, VIEW_H - chestImg.height - 10);
+      } else if (npc) {
+        drawGenericNpc(ctx, monsterO);
         ctx.fillStyle = '#fff';
         ctx.font = '10px monospace';
         ctx.textAlign = 'left';
@@ -198,6 +197,24 @@ export async function mountFirstPersonView(container, dungeon, opts) {
 
     drawStatsBars();
     drawRadar();
+    drawPopup();
+  }
+
+  function drawPopup() {
+    if (!popup) return;
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    ctx.fillRect(20, 80, VIEW_W - 40, 18);
+    ctx.fillStyle = '#fff';
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(popup, VIEW_W / 2, 92);
+    ctx.textAlign = 'left';
+  }
+
+  function showPopup(text) {
+    popup = text;
+    clearTimeout(popupTimer);
+    popupTimer = setTimeout(() => { popup = ''; draw(); }, 2000);
   }
 
   const DIR_LETTERS = { 1: 'N', 2: 'E', 3: 'S', 4: 'W' };
@@ -229,7 +246,6 @@ export async function mountFirstPersonView(container, dungeon, opts) {
   }
 
   function drawRadar() {
-    if (!player) return;
     const SIZE = RADAR_SIZES[radarSizeIdx], CELL = 3, PAD = 1;
     const ox = 10, oy = 20;
     const total = PAD + SIZE * CELL;
@@ -254,13 +270,12 @@ export async function mountFirstPersonView(container, dungeon, opts) {
           ctx.fillStyle = '#0f0'; // player
         } else {
           const cell = visionCell(col, row, SIZE);
-          if (cell === 0) ctx.fillStyle = '#000';        // wall
-          else if (cell === 5) ctx.fillStyle = '#f00';   // monster
-          else if (cell === 6) ctx.fillStyle = '#00f';   // chest
-          else if (cell === 4) ctx.fillStyle = '#c0f';   // stairs/exit
-          else if (cell === 7) ctx.fillStyle = '#fa0';   // portal
-          else if (cell === 8) ctx.fillStyle = '#0ff';   // NPC
-          else ctx.fillStyle = '#fff';                    // open floor
+          if (cell & WALL) ctx.fillStyle = '#000';
+          else if (cell & MONSTER) ctx.fillStyle = '#f00';
+          else if (cell & CHEST) ctx.fillStyle = '#00f';
+          else if (cell & NPC) ctx.fillStyle = '#0ff';
+          else if (cell & PORTAL) ctx.fillStyle = '#c0f';
+          else ctx.fillStyle = '#fff'; // open floor
         }
         ctx.fillRect(px, py, CELL, CELL);
       }
@@ -296,48 +311,17 @@ export async function mountFirstPersonView(container, dungeon, opts) {
   }
 
   function tryTurn(delta) {
-    player.facing = ((player.facing - 1 + delta + 4) % 4) + 1;
+    onTurn(delta);
     draw();
-    onMove && onMove();
   }
 
   function tryMove(forward) {
-    const [dx, dy] = FACING_DELTA[player.facing];
-    const step = forward ? 1 : -1;
-    const nx = player.x + dx * step;
-    const ny = player.y + dy * step;
-    const cell = cellAt(nx, ny);
-    if (cell === 0) return; // wall
-
-    if (forward) {
-      const monster = findMonster(nx, ny);
-      if (monster) { onMonster && onMonster(monster); return; }
-      const chest = findChest(nx, ny);
-      if (chest) { onChest && onChest(chest); return; }
-      const npc = findNpc(nx, ny);
-      if (npc) { onNpc && onNpc(npc); return; }
-    }
-    player.x = nx;
-    player.y = ny;
+    const { facing } = getPos();
+    const dir = forward ? facing : ((facing + 1) % 4) + 1;
+    const { moved, changedLevel } = onStep(dir, !forward);
+    if (!moved) return;
+    if (changedLevel) showPopup(levelName(getPos().level));
     draw();
-    onMove && onMove();
-    if (cell === 4 && onExit) onExit();
-    if (cell === 7 && onPortal) onPortal(findGate(nx, ny));
-  }
-
-  function findMonster(x, y) { return dungeon.monsters.find((m) => m.alive && m.x === x && m.y === y); }
-  function findChest(x, y) { return dungeon.chests.find((c) => !c.opened && c.x === x && c.y === y); }
-  function findNpc(x, y) { return (dungeon.npcs || []).find((n) => n.x === x && n.y === y); }
-  function findGate(x, y) { return (dungeon.gates || []).find((g) => g.x === x && g.y === y); }
-
-  function actAhead() {
-    const [dx, dy] = FACING_DELTA[player.facing];
-    const m = findMonster(player.x + dx, player.y + dy);
-    if (m) { onMonster && onMonster(m); return; }
-    const c = findChest(player.x + dx, player.y + dy);
-    if (c) { onChest && onChest(c); return; }
-    const n = findNpc(player.x + dx, player.y + dy);
-    if (n) onNpc && onNpc(n);
   }
 
   const keyHandler = (e) => {
@@ -346,7 +330,7 @@ export async function mountFirstPersonView(container, dungeon, opts) {
       case 'ArrowDown': case 's': case 'S': tryMove(false); e.preventDefault(); break;
       case 'ArrowLeft': case 'a': case 'A': tryTurn(-1); e.preventDefault(); break;
       case 'ArrowRight': case 'd': case 'D': tryTurn(1); e.preventDefault(); break;
-      case ' ': case 'Enter': actAhead(); e.preventDefault(); break;
+      case ' ': case 'Enter': onAct(); e.preventDefault(); break;
       case '*': case 'm': case 'M': cycleRadarSize(); e.preventDefault(); break;
       case 'Escape': case 'o': case 'O':
         window.removeEventListener('keydown', keyHandler);
@@ -362,7 +346,7 @@ export async function mountFirstPersonView(container, dungeon, opts) {
     ['tp-back', () => tryMove(false)],
     ['tp-left', () => tryTurn(-1)],
     ['tp-right', () => tryTurn(1)],
-    ['tp-act', () => actAhead()],
+    ['tp-act', () => onAct()],
   ];
   touchBindings.forEach(([id, fn]) => {
     const el = container.querySelector('#' + id);
@@ -382,5 +366,8 @@ export async function mountFirstPersonView(container, dungeon, opts) {
   });
 
   draw();
-  return () => window.removeEventListener('keydown', keyHandler);
+  return () => {
+    window.removeEventListener('keydown', keyHandler);
+    clearTimeout(popupTimer);
+  };
 }

@@ -7,10 +7,9 @@ export const app = document.getElementById('app');
 export const session = {
   selectedClassIndex: 0,
   livePlayer: null, // the character in play: vitals, level, skills, spells
-  currentDungeon: null,
-  currentDungeonTitle: '',
-  currentScene: 'dungeon', // 'camp' | 'dungeon'
-  campDungeon: null,
+  world: null, // every level and what has changed in it (sim/world.js)
+  pos: null, // { level, x, y, facing }
+  mark: null, // where the last camp portal was entered
   viewMode: 'fp', // 'fp' = first-person (default), 'map' = top-down fallback
   questState: null,
   activeCleanup: null, // unmounts the current view

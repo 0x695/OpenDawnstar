@@ -5,6 +5,7 @@ let itemData = null;
 let spellData = null;
 let npcStringsData = null;
 let geomData = null;
+let dropData = null;
 
 export async function loadCharData() {
   if (charData) return charData;
@@ -54,4 +55,11 @@ export async function loadGeomData() {
   const res = await fetch('assets/data/geomin.json');
   geomData = await res.json();
   return geomData;
+}
+
+export async function loadDropData() {
+  if (dropData) return dropData;
+  const res = await fetch('assets/data/droppeditemsin.json');
+  dropData = await res.json();
+  return dropData;
 }
