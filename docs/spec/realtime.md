@@ -271,8 +271,6 @@ calls it every 250 ms while a dungeon view is up (a hidden tab gets no ticks), a
 
 Known differences from the behaviour above:
 
-- The minimap shows every monster on the level within its square. The original shows only monsters the view has
-  marked as seen (`computeVisibility` returns them; the minimap does not use the list).
 - Monsters, chests and people just across a level border are drawn in the view (`acrossBorders`). Deliberate.
 - Gameplay rolls use `Math.random`, not the original's time-seeded generator.
 - Death keeps unworn gifts (`stripOnDeath` with `keepGifts`); see section 10 and `quest.md`.

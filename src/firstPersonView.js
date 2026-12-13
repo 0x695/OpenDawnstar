@@ -216,7 +216,8 @@ export function mountFirstPersonView(container, opts) {
     if (!blind) drawScenery();
 
     const { bags } = world.level(player.level);
-    const { sprites } = computeVisibility(world, player, { bags, acrossBorders: true });
+    const { sprites, seenMonsters } = computeVisibility(world, player, { bags, acrossBorders: true });
+    for (const m of seenMonsters) m.seen = true; // the minimap shows only these
     for (const s of sprites) blitFrame(ctx, art.sprites[s.image], s.frame, s.frames, s.x, s.y);
 
     drawStatsBars();
@@ -349,7 +350,10 @@ export function mountFirstPersonView(container, opts) {
     else if (player.facing === 3) { sx = player.x - c; sy = player.y - r; }
     else if (player.facing === 2) { sx = player.x - r; sy = player.y + c; }
     else { sx = player.x + r; sy = player.y - c; }
-    return cellAt(sx, sy);
+    const cell = cellAt(sx, sy);
+    if (!(cell & MONSTER)) return cell;
+    const seen = world.level(player.level).monsters.some((m) => m.alive && m.seen && m.x === sx && m.y === sy);
+    return seen ? cell : cell & ~MONSTER;
   }
 
   function drawRadar() {

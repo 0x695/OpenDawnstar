@@ -310,6 +310,5 @@ Known differences and open points:
 - The layouts and champion positions (section 4.4) have not been compared with the running original.
 - Monsters, chests and NPCs across a level border are drawn in the view (section 3.4 says the original does not).
 - Monsters spawned in the camp are saved with the game.
-- The minimap does not limit monsters to seen ones.
 - With the Original setting off, the dungeon browser (levels 2..37) and a top-down map are available. The browser is
   hidden during the siege.
