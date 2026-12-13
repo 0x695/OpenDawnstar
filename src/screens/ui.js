@@ -8,6 +8,10 @@ import { render, session } from '../session.js';
 export const escapeHtml = (text) => String(text ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+// The help texts were assembled from pieces with nothing between them, so
+// sentences run together ("combat.You can"). The data stays as it is.
+export const spaceSentences = (text) => text.replace(/([.!?)])(?=[A-Z])/g, '$1 ');
+
 const MOVES = { arrowup: -1, w: -1, 2: -1, arrowdown: 1, s: 1, 8: 1 };
 
 // Draws an empty phone screen. variant: extra class for the screen.

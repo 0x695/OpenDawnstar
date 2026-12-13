@@ -275,7 +275,7 @@ Easy/Normal/Hard setting is unrelated and not original.
 18  #########.#########
 ```
 
-The port's `generateCamp` carving matches exactly.
+`campTiles()` in `src/sim/world.js` carves exactly this.
 
 NPC interaction: face the tile and use the interact key; facing one shows its name (`GameCanvas.refreshNpcInSight`,
 `Player.npcInFront`). Champion dialogue and quest rules are outside this file.
@@ -299,50 +299,17 @@ NPC interaction: face the tile and use the interact key; facing one shows its na
 - Monsters may not step onto one "opening" tile per level, chosen by priority N, S, W, E among its openings:
   (17,5), (17,30), (5,17), (30,17) (`Monster.isStairwayTile`). Looks like a bug; keep for 1:1.
 
-## 8. The port's extra "dungeon 1"
+## 8. Gaps in our code
 
-Level 1 IS the camp. No dungeon with seed 8000 exists. Recommendation: delete it; make the camp's id 1 (not 0);
-limit the dungeon browser and random pick to 2..37; migrate any save that is in "dungeon 1" to the camp.
+Levels 1..37 are one linked world (`src/sim/world.js`), and `src/sim/levelGen.js` generates levels 2..37 as in
+section 4. `test/levelVectors.test.js` checks all 36 against fingerprints from a second, independent implementation.
+The extra "dungeon 1" earlier versions had is gone; old saves are migrated.
 
-## 9. Divergences in `src/dungeonGenReal.js`
+Known differences and open points:
 
-| # | Original | Port |
-|---|---|---|
-| 1 | Openings carved and registered first | Missing. Changes room rejections, connections, draw stream: every layout differs |
-| 2 | No attempt cap | 5000 cap (harmless) |
-| 3 | Champion levels mark bit 32 | Always bit 8 |
-| 4 | Bit 8 = portal to camp, with return mark | Treated as "exit" to camp, no mark |
-| 5 | No start room | Room 0 door made "entrance" |
-| 6 | No in-level gate tiles; edges are walked | Gate tiles placed in rooms (`zoneNeighbors`); the chain order itself is correct |
-| 7 | 15 monsters, one R(10) draw, tier table | Skips room 0 and gate rooms; uniform pick from a level-scaled pool |
-| 8 | 15 weights R(1000), top 5 rooms | Random room indices with retries |
-| 9 | Chest draws: item, then x, y, lock | x, y, then item |
-| 10 | Gift chest + loot table by tier | Uniform item over the whole list; drops chests that collide |
-| 11 | Gift subtype indexed by tier-1 | Indexed by level-1 (and unused for the item) |
-| 12 | Chests may share monster/portal tiles; walkable | Single-value grid forbids sharing; chests block |
-| 13 | Camp NPCs: 5 only | 4 champions added at (8,8),(10,8),(8,10),(10,10) |
-| 14 | Camp links at edges: N2 E11 S20 W29 | Inner gates, N2 S11 W20 E29 (E, S, W wrong) |
-
-`javaRandom.js` matches what is needed; `javaAbsMod(nextInt(), d)` is the correct form of M(d).
-
-## 10. Gaps in our code
-
-Ordered by dependency. Note that `src/` was being refactored while this was written (`main.js` split into
-`play.js`, `session.js`, `screens/`).
-
-| # | Change | Files | Size |
-|---|---|---|---|
-| 1 | Add tier table, monster table, gift-subtype table by tier | new data module or `dungeonGenReal.js` | S |
-| 2 | Rewrite generator per section 4; output bit-flag grids plus monster/chest lists; add test vectors | `dungeonGenReal.js`, `test/dungeon.test.js` | M |
-| 3 | World model: all levels addressable by id, camp = level 1, flag grid allowing shared tiles, cross-border lookup | new world module, `play.js`, `session.js` | L |
-| 4 | Persist monsters, chests, bags and camp mark per level; migrate saves; retire dungeon 1 | `save.js`, `play.js` | M |
-| 5 | Edge walking with camp offset, level-name popup, remove gate tiles and `zoneNeighbors`, portal + mark | `firstPersonView.js`, `dungeonView.js`, `play.js`, `dungeonGenReal.js` | M |
-| 6 | View and minimap across borders, gate rendering, portal/seen-monster colours, ice/brick by level | `firstPersonView.js`, `dungeonView.js` | M |
-| 7 | Champions into levels 3/12/21/30; remove from camp | `dungeonGenReal.js`, `screens/npcs.js`, `quest.js` | S |
-| 8 | Arrival points, Warp Rune, Eustacia and champion warps | `play.js`, `screens/npcs.js`, `spellEffects.js`/inventory code | M |
-| 9 | Original loot rolls for chests and drops (needs inventory/scroll support) | `items.js`, `screens/encounters.js` | M |
-| 10 | Dungeon browser limited to 2..37 with real names, or hidden in "Original" mode | `play.js`, `screens/menus.js` | S |
-| 11 | Runtime spawns: spawn-near offsets, siege waves in camp | `play.js`, `quest.js` | M |
-
-Not checked here (UNCERTAIN): monster AI timing and combat, camping interrupts, object sprite placement at
-depth, ailment spawn triggers, champion quest logic.
+- The layouts and champion positions (section 4.4) have not been compared with the running original.
+- Monsters, chests and NPCs across a level border are drawn in the view (section 3.4 says the original does not).
+- Monsters spawned in the camp are saved with the game.
+- The minimap does not limit monsters to seen ones.
+- With the Original setting off, the dungeon browser (levels 2..37) and a top-down map are available. The browser is
+  hidden during the siege.

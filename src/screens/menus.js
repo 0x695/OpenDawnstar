@@ -1,13 +1,14 @@
 import {
   hasSavedGame, saveDifficulty, loadDifficulty, loadQuestState, loadSaveSlot, restoreSaveSlot,
+  isOriginal, setOriginal,
 } from '../save.js';
 import { sfx, setMuted, isMuted } from '../audio.js';
 import { loadHelpSections, loadNpcStrings } from '../data.js';
 import { resetRun, resumeGame, showDungeonSelect } from '../play.js';
 import { showClassSelect } from './creation.js';
-import { endScreen } from '../sim/quest.js';
+import { endScreen, siegeRunning } from '../sim/quest.js';
 import { COPYRIGHT } from './splash.js';
-import { showMenu, showPopup, showProgress } from './ui.js';
+import { showMenu, showPopup, showProgress, spaceSentences } from './ui.js';
 
 const CREDITS = [
   'Game Design: Anthony Gill and Greg Gorden',
@@ -53,39 +54,59 @@ export function showExiting(done) {
   showPopup('Exiting', COPYRIGHT.join(' '), done, 'Exit');
 }
 
-// Everything here was added for this port.
+// Settings are this port's own screen. With Original on it holds only that
+// switch. selected: the id of the entry to highlight.
 export function showSettings(selected = null) {
+  const original = isOriginal();
   const current = loadDifficulty();
-  const levels = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
-  const entries = levels.map(([value, label], i) => ({
-    label: `${value === current ? '●' : '○'} ${label}`,
+  const entries = [{
+    id: 'original',
+    label: `Original: ${original ? 'On' : 'Off'}`,
     onSelect: () => {
-      saveDifficulty(value);
-      showSettings(i);
+      setOriginal(!original);
+      showSettings('original');
     },
-  }));
-  entries.push({
-    label: `Sound: ${isMuted() ? 'Off' : 'On'}`,
-    onSelect: () => {
-      setMuted(!isMuted());
-      if (!isMuted()) sfx.click();
-      showSettings(3);
-    },
-  });
-  if (hasSavedGame() && !loadQuestState()?.ended) {
+  }];
+  if (!original) {
+    for (const [value, label] of [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]) {
+      entries.push({
+        id: value,
+        label: `${value === current ? '●' : '○'} ${label}`,
+        onSelect: () => {
+          saveDifficulty(value);
+          showSettings(value);
+        },
+      });
+    }
     entries.push({
-      label: 'Browse Dungeons',
+      id: 'sound',
+      label: `Sound: ${isMuted() ? 'Off' : 'On'}`,
       onSelect: () => {
-        resetRun();
-        showDungeonSelect(() => showSettings(4));
+        setMuted(!isMuted());
+        if (!isMuted()) sfx.click();
+        showSettings('sound');
       },
     });
+    // Not during the siege: it would be a way out of it.
+    const quest = loadQuestState();
+    if (hasSavedGame() && !quest?.ended && !siegeRunning(quest)) {
+      entries.push({
+        id: 'browse',
+        label: 'Browse Dungeons',
+        onSelect: () => {
+          resetRun();
+          showDungeonSelect(() => showSettings('browse'));
+        },
+      });
+    }
   }
   showMenu({
     title: 'Settings',
-    prompt: 'Difficulty only scales the damage monsters do to you. Normal is the original.',
+    prompt: original
+      ? 'The game as in 2003. Turn Original off for sound, difficulty and other extras.'
+      : 'Extras added by this port. Difficulty only scales the damage monsters do to you.',
     entries,
-    selected: selected ?? levels.findIndex(([value]) => value === current),
+    selected: Math.max(0, entries.findIndex(({ id }) => id === (selected ?? 'original'))),
     back: () => showMainMenu(5),
     backLabel: 'Back',
   });
@@ -136,7 +157,7 @@ export async function showHelp(backTo, selected = 0) {
     back: backTo,
     entries: sections.map((section, i) => ({
       label: section.title,
-      onSelect: () => showPopup(section.title, section.body, () => showHelp(backTo, i)),
+      onSelect: () => showPopup(section.title, spaceSentences(section.body), () => showHelp(backTo, i)),
     })),
   });
 }

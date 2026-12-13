@@ -1,6 +1,6 @@
 import {
-  saveCharacter, loadCharacter, saveProgress, loadProgress, loadDifficulty, difficultyMultiplier,
-  saveQuestState, loadQuestState,
+  saveCharacter, loadCharacter, saveProgress, loadProgress, damageScale,
+  saveQuestState, loadQuestState, isOriginal,
 } from './save.js';
 import {
   CAMP_LEVEL, LAST_LEVEL, NEW_GAME_START, RETURN_POINT,
@@ -8,7 +8,7 @@ import {
 } from './sim/world.js';
 import { createSim, step } from './sim/step.js';
 import { createCamp } from './sim/camp.js';
-import { createQuest, onDeath } from './sim/quest.js';
+import { createQuest, onDeath, siegeRunning } from './sim/quest.js';
 import { startClock } from './realtime.js';
 import { mountDungeonView } from './dungeonView.js';
 import { mountFirstPersonView } from './firstPersonView.js';
@@ -132,7 +132,7 @@ function currentSim() {
   Object.assign(session.sim, {
     pos: session.pos,
     quest: ensureQuest(),
-    damageScale: difficultyMultiplier(loadDifficulty()),
+    damageScale: damageScale(),
     pending: {},
     dead: false,
   });
@@ -213,14 +213,18 @@ export function mountDungeon() {
   const sim = currentSim();
   let requests = {};
 
-  const mountFn = session.viewMode === 'fp' ? mountFirstPersonView : mountDungeonView;
+  const original = isOriginal();
+  const mountFn = original || session.viewMode === 'fp' ? mountFirstPersonView : mountDungeonView;
+  // Leave is this port's shortcut. It never gets anyone out of the siege.
+  const leave = () => (session.pos.level === CAMP_LEVEL ? showMainMenu() : enterCamp());
   const view = mountFn(app, {
+    original,
     world: session.world,
     getPos: () => session.pos,
     sim,
     request: (more) => Object.assign(requests, more),
     onOptions: () => showOptionsMenu(),
-    onLeave: () => (session.pos.level === CAMP_LEVEL ? showMainMenu() : enterCamp()),
+    onLeave: original || siegeRunning(session.quest) ? null : leave,
   });
 
   const stopClock = startClock((elapsedMs) => {

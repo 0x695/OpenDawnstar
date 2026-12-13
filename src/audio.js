@@ -3,7 +3,10 @@
 // hits, and there are no sound files anywhere in the jar. MIDP-1.0 games
 // commonly shipped silent. So this isn't a port of anything; it's a
 // small, tasteful set of synthesized cues added for the browser version,
-// using the Web Audio API (oscillators/noise, no audio files needed).
+// using the Web Audio API (oscillators/noise, no audio files needed). Silent
+// while the Original setting is on.
+
+import { isOriginal } from './save.js';
 
 let ctx = null;
 let muted = false;
@@ -31,7 +34,7 @@ export function loadMutePref() {
 }
 
 function tone(freq, duration, opts = {}) {
-  if (muted) return;
+  if (muted || isOriginal()) return;
   const c = getCtx();
   if (!c) return;
   const { type = 'square', gain = 0.08, sweep = null, delay = 0 } = opts;
@@ -50,7 +53,7 @@ function tone(freq, duration, opts = {}) {
 }
 
 function noiseBurst(duration, gain = 0.06) {
-  if (muted) return;
+  if (muted || isOriginal()) return;
   const c = getCtx();
   if (!c) return;
   const bufferSize = Math.floor(c.sampleRate * duration);

@@ -196,7 +196,7 @@ Positions are random with x, y = R(17)+1, retried until placed. After a spawn, m
 
 - HP at 0 or below after the tick's actions: next iteration shows a black "You're Dead!" screen and clears the popup.
 - After 5000 ms: HP, magicka and fatigue go to max; every non-equipped item is removed, gift items included in the decompilation (UNCERTAIN: UESP says gift items are kept; verify); StarFrost bonus, ailments, timers, effects and buffs cleared; position level 1 (13,6) facing W. Gold, level, skills, gift-point total and the camp mark stay. Eustacia gives a one-off death greeting. Monsters keep their damage.
-- New character: gold 50 (Player.applyClassTemplate). Starting item ids by class order (Barbarian, Battlemage, Knight, Nightblade, Rogue, Sorcerer, Spellsword): {1,27}, {7,27}, {7,22}, {17,27}, {12,22}, {17,27}, {12,22}. Traitor = R(4)-1. UNCERTAIN: our port deliberately uses 100 gold.
+- New character: gold 50 (Player.applyClassTemplate). Starting item ids by class order (Barbarian, Battlemage, Knight, Nightblade, Rogue, Sorcerer, Spellsword): {1,27}, {7,27}, {7,22}, {17,27}, {12,22}, {17,27}, {12,22}. Traitor = R(4)-1. We give 50, or 100 with the Original setting off.
 
 ## 11. Spells and ailments as they affect real time
 
@@ -241,7 +241,7 @@ Mid and far monster images are drawn whole:
 | 26-40 | ice_mid | ice_far |
 | 41-42 | wardenmid | wardenfar |
 
-Near monsters use layered tables that match `drawLayeredMonster` in `src/monsterSprites.js`: types 1-5 row 0, 6-10 row 1, 11-25 row 3 (troll, base 37,50), 26-40 row 2 (ice, base 40,50), 41 and 42 `wardenbody` frame 0 and 1 at (33,48).
+Near monsters use layered tables, kept in `src/sim/visibility.js`: types 1-5 row 0, 6-10 row 1, 11-25 row 3 (troll, base 37,50), 26-40 row 2 (ice, base 40,50), 41 and 42 `wardenbody` frame 0 and 1 at (33,48).
 
 NPC portraits are built from the same layered parts. NPC id -> (type code, override for the head frame): 0->(1,2), 1->(4,1), 2->(7,0), 3->(6,2), 4->(8,1), 5->(9,0), 6->(10,2), 7->(2,0), 8->(3,2). At distance, NPCs 0, 1, 7, 8 use the male images and 5, 6 also male at far range; the others use female. UNCERTAIN exact male/female assignment: verify against `GameCanvas` before coding.
 
@@ -266,38 +266,17 @@ NPC ids: 0-4 are hub peddlers and Eustacia at (12,12), (6,11), (7,7), (12,8), (1
 
 ## Gaps in our code
 
-Current layout: game flow is in `src/play.js` and `src/screens/`. Combat is a turn-based DOM screen (`src/screens/encounters.js`). `src/main.js` only boots. CLAUDE.md is out of date on this.
+The rules are pure modules in `src/sim/`: `step.js` runs the tick in the order of section 1, `src/realtime.js`
+calls it every 250 ms while a dungeon view is up (a hidden tab gets no ticks), and the views draw from its state.
 
-### Proposed module design
+Known differences from the behaviour above:
 
-Pure ES modules under `src/sim/`, with no DOM, storage, timers or `Math.random`:
-
-| Module | Contents |
-|---|---|
-| `sim/rng.js` | injected `roll(n)` returning 1..n (wrap `javaRandom.js`) |
-| `sim/world.js` | tile bits, walkability, neighbour levels, corridor sampling |
-| `sim/state.js` | one serialisable state: player, levels, monsters, timers, popup, camp and death state |
-| `sim/combat.js` | outcome roll, both attack directions, casting |
-| `sim/movement.js`, `sim/monsterAI.js`, `sim/camp.js`, `sim/visibility.js`, `sim/messages.js` | sections 3, 7, 9-10, 12, 13 |
-| `sim/step.js` | `step(state, requests, elapsedMs, rng) -> events` in the order of section 1 |
-
-Time enters only as `elapsedMs`; the state keeps its own `now`. A small browser driver calls `step` every 250 ms, a renderer draws from state, and events drive sound, saves and menus. Pausing means not calling `step`. `node --test` drives ticks with a scripted RNG.
-
-### Changes, in dependency order
-
-| # | Size | Change | Files |
-|---|---|---|---|
-| 1 | M | Seeded state model and bit-flag tile grid (chests walkable, bags, seen flag, neighbour levels); replace the current 0/4/5/6/7/8 cell codes | new `sim/state.js`, `sim/world.js`; `dungeonGenReal.js`, `play.js` |
-| 2 | S | `step` loop, per-second accumulator, popup queue with priorities | new `sim/step.js`, `sim/messages.js` |
-| 3 | M | Melee fixes: player diff from `weaponDamage - mon[7]` rather than skill rank; Doom Hammer, Increase Harm, Shield, Sanctuary, Increase Armor, StarFrost; hit fatigue cost; Grievous Harm; ailment infliction; weapon-skill gain when attacked; drop the forced minimum of 1 damage (keep difficulty as an optional extra) | `combat.js`, `items.js` |
-| 4 | M | Level-up with attribute flags and 3/2/1 choice instead of flat bonus and full heal | `skillProgression.js`, new screen |
-| 5 | M | Durations per second, not per move; spell miss handling and field mapping after verification; 500 ms cooldown; remove paralyze turn skipping once verified | `spellEffects.js`, `spells.js`, `play.js` |
-| 6 | M | Movement: strafe, fatigue cost and block at 0, regeneration, border crossing, bag pickup, camp-warp mark | `sim/movement.js`; `firstPersonView.js` |
-| 7 | M | Monster AI and attack timing | `sim/monsterAI.js` |
-| 8 | L | Fight inside the first-person view; remove the combat and chest screens; context keys | `firstPersonView.js`, `screens/encounters.js`, `play.js` |
-| 9 | M | Camping, disturbance, rest; death without save wipe or level regeneration (we currently set the dungeon to null and clear progress); ambush waves | `sim/camp.js`, `screens/encounters.js`, `quest.js`, `screens/npcs.js` |
-| 10 | M | 13-slot visibility and occlusion; near, mid, far monsters, chests, bags at the coordinates above; NPC portraits instead of the generic sprite | `sim/visibility.js`, `firstPersonView.js`, `monsterSprites.js` |
-| 11 | M | HUD: panel at y 156, bars, command icons and digits, flashes, popup box, two-size minimap showing only seen monsters | `firstPersonView.js` |
-| 12 | S | Save schema bump with migration for the new state | `save.js` |
-
-Not checked in this pass (UNCERTAIN): the full current behaviour of `src/dungeonView.js`, `src/screens/options.js`, `src/screens/npcs.js` and `src/quest.js`.
+- The minimap shows every monster on the level within its square. The original shows only monsters the view has
+  marked as seen (`computeVisibility` returns them; the minimap does not use the list).
+- Monsters, chests and people just across a level border are drawn in the view (`acrossBorders`). Deliberate.
+- Gameplay rolls use `Math.random`, not the original's time-seeded generator.
+- Death keeps unworn gifts (`stripOnDeath` with `keepGifts`); see section 10 and `quest.md`.
+- A running siege is saved, so loading does not stop the waves. Monsters spawned in the camp are saved too.
+- With the Original setting off, difficulty scales the damage monsters deal, and the minimap is 5, 7 or 9 squares
+  instead of the two original sizes.
+- Fonts, popup wrapping and flashes are close to the original but were not compared pixel by pixel with screenshots.

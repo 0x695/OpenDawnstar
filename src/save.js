@@ -229,6 +229,18 @@ export function restoreSaveSlot() {
   return true;
 }
 
+// The "Original" setting, on unless switched off. While on, the things this
+// port added (sound, difficulty, the map view, minimap sizes, the dungeon
+// browser, extra starting gold and so on) are off. Their own preferences are
+// kept, and apply again when it is switched off.
+export function isOriginal() {
+  return localStorage.getItem(PREFIX + 'original') !== '0';
+}
+
+export function setOriginal(on) {
+  localStorage.setItem(PREFIX + 'original', on ? '1' : '0');
+}
+
 // Difficulty setting — not from the original (no such system exists in
 // the source), added per request. Scales monster damage dealt to the
 // player; 'normal' is a 1.0x no-op matching original behavior exactly.
@@ -246,4 +258,9 @@ export function loadDifficulty() {
 
 export function difficultyMultiplier(level) {
   return DIFFICULTY_MULTIPLIERS[level] || 1.0;
+}
+
+// What the chosen difficulty does right now: nothing while Original is on.
+export function damageScale() {
+  return isOriginal() ? 1 : difficultyMultiplier(loadDifficulty());
 }

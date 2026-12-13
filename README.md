@@ -32,21 +32,31 @@ OpenDawnstar is an open-source reimplementation of **The Elder Scrolls Travels: 
 
 | | Feature | Notes |
 |:---:|---|---|
-| ✅ | Characters | all seven classes |
-| ✅ | Dungeons | the original's generator, in first person |
-| ✅ | Combat | real time, the original's formula |
-| ✅ | Saving | saves as you move |
-| 🟡 | Shops | you can't sell yet |
-| 🟡 | Spells | 5 of 25 |
-| 🟡 | Traitor mystery | simplified, with new clue text |
-| ✅ | World layout | the original's 36 linked dungeons |
-| ⬜ | Final boss and ending | |
-| ⬜ | Phone layout | |
+| ✅ | Characters | seven classes, skills, level-up choices |
+| ✅ | Dungeons | the original's generator and 36 linked levels, in first person |
+| ✅ | Combat | real time, ailments, camping and ambushes |
+| ✅ | Spells and items | all 25 spells; equip, use, drop, loot bags |
+| ✅ | Shops | buying and selling |
+| ✅ | Traitor mystery | the original's rumors and clues |
+| ✅ | Siege, final boss and endings | |
+| ✅ | Saving | saves as you move, plus the original's one save slot |
+| 🟡 | Look | not yet compared screen by screen with the original |
+| ✅ | Phones | touch controls |
 | ⬜ | Windows download | |
+
+Not yet checked against the game running on a phone or emulator. Known differences are listed at the end of each
+file in [docs/spec](docs/spec).
+
+## Original setting
+
+**Settings → Original** is on by default: the game as in 2003. Turning it off adds sound, three difficulty levels,
+a top-down map, three minimap sizes, a dungeon browser, a Leave button, 100 starting gold instead of 50, a skippable
+splash and a few extra hints. Neither way lets you leave the siege.
 
 ## Controls
 
-**Move** arrows or WASD · **Strafe** Q/E · **Act** Space or Enter · **Attack** 1 · **Cast** F · **Next spell** R · **Camp** C · **Minimap** M · **Options** Esc
+**Move** arrows or WASD (2/8 too) · **Strafe** Q/E or 4/6 · **Act** Space or Enter · **Attack** 1 · **Use** 9 ·
+**Cast** 3 or F · **Next spell** 5 or R · **Camp** 0 or C · **Map** * or M · **Options** 7, O or Esc
 
 On touch devices, use the on-screen buttons.
 

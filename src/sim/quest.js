@@ -357,6 +357,9 @@ export function revealTraitor(quest, champion, player, items, strings) {
 
 // ---- Siege and endings ----
 
+// From the accusation until victory or game over.
+export const siegeRunning = (quest) => Boolean(quest?.ambush) && !quest.ended;
+
 // Call once per second of unpaused time, also while camping or dead. The waves
 // arrive on whatever level the player is on. pos = { level, x, y }.
 // Returns { monsters, message, gameOver } as tickAmbushSecond() does.

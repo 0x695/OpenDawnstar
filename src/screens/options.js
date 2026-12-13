@@ -1,6 +1,6 @@
 // The in-game Options menu, with the original's entries in its order. The
 // screens it leads to are in character.js and inventory.js.
-import { loadSaveSlot, writeSaveSlot, restoreSaveSlot } from '../save.js';
+import { loadSaveSlot, writeSaveSlot, restoreSaveSlot, isOriginal } from '../save.js';
 import { sfx } from '../audio.js';
 import { loadNpcStrings } from '../data.js';
 import { session } from '../session.js';
@@ -102,11 +102,21 @@ export async function saveGameAction() {
   if (await showProgress('Saving Game')) mountDungeon();
 }
 
-// The original loads at once; asking first is this port's doing.
+// The original loads at once. With Original off, this port asks first.
 export function loadGameAction(backTo) {
   const slot = loadSaveSlot();
   if (!slot) {
     showPopup('Unavailable', 'No saved game found.', backTo);
+    return;
+  }
+  const load = async () => {
+    sfx.door();
+    if (!restoreSaveSlot()) return;
+    resetRun();
+    if (await showProgress('Loading Game')) resumeGame();
+  };
+  if (isOriginal()) {
+    load();
     return;
   }
   const where = slot.progress ? ` in ${levelName(slot.progress.level)}` : '';
@@ -114,15 +124,7 @@ export function loadGameAction(backTo) {
     title: 'Load Game',
     prompt: `Load ${slot.character.name}${where}? Anything since that save will be lost.`,
     back: backTo,
-    entries: [{
-      label: 'Load',
-      onSelect: async () => {
-        sfx.door();
-        if (!restoreSaveSlot()) return;
-        resetRun();
-        if (await showProgress('Loading Game')) resumeGame();
-      },
-    }],
+    entries: [{ label: 'Load', onSelect: load }],
   });
 }
 

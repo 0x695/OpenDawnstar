@@ -201,7 +201,7 @@ defOk and not atkOk -> 0
 otherwise           -> 2 if d >= a else 1                 # both succeed, or both fail
 ```
 
-`contest(atkChance, defChance)` in `src/combat.js` already matches this.
+`rollOutcome(atk, def, roll)` in `src/sim/combat.js` implements this.
 
 ### 6.3 Befriend and Threaten
 
@@ -429,7 +429,7 @@ New Game -> "Select a Class:" (7 classes) -> "You selected: X": See Class Info |
 ```
 
 The game starts in camp (9,9) facing north with the class's starting items and 50 gold
-(`Player.applyClassTemplate`, `resetState(false)`). Our 100 gold is a recorded user choice.
+(`Player.applyClassTemplate`, `resetState(false)`). We give 50 with the Original setting on and 100 with it off.
 
 - Continue Game: "Loading Game Please Wait". With no save, popup "Unavailable" (no game available,
   press OK), back to where it was opened from.
@@ -491,69 +491,21 @@ on load (10). Recommended to fix: the save byte bug (13), the first-launch exit 
 
 ## Gaps in our code
 
-Current layout: `src/quest.js` (rules), `src/screens/{menus,creation,options,encounters,npcs}.js`,
-`src/session.js`, `src/play.js`, `src/save.js`, `src/data.js`.
+Rules are in `src/sim/quest.js` (the siege waves in `src/sim/camp.js`, selling in `src/sim/shop.js`); screens in
+`src/screens/`. Eustacia, the champions, rumors and clues from `npcstrings.json`, the clue log, the accusation, the
+waves, the boss and both endings are in, as are the quirks of section 14 except where listed here.
 
-### Divergences found
+Known differences:
 
-Eustacia and clues
-
-- Greeting is `s4[0]` every time; no death line, rumor step, Rumors, Cure or Warp.
-- "Rest & Heal" also restores fatigue.
-- Accusation buttons and a clue list sit on Eustacia's screen; Options has neither Clue Log nor Reveal Traitor.
-- Clues are our own text that names the traitor outright (`buildClue`). No rumors, no questions, no lying logic.
-
-Champions
-
-- They stand in camp; greeting is always index 0; no menu structure, Ask or Warp.
-- Roll uses raw Speechcraft rank (no attribute bonus or StarFrost) and `gifted` count as difficulty; no
-  per-action lock; no Speechcraft xp; generic replies instead of `[4]..[10]`.
-- Gift auto-picks the first gift item, always gives 2 aid, ignores affinity and the failed-threaten refusal.
-- Training costs 3 aid (original 1) and shows our own messages.
-- No level-up reset of champion state. The teachable-skill table is correct, as is `contest`.
-
-Peddlers
-
-- No Buy/Sell menu, no selling, no pack limit, bought items auto-equip. Stock lists and positions are correct.
-
-Endgame and death
-
-- No siege waves, boss, StarFrost, Victory or Game Over. Accusation just shows a win/lose card.
-- "You have fallen" card regenerates the dungeon and erases progress; keeps gift items; wakes via normal camp entry.
-- No camp mark or Warp Rune flow; no gift points.
-
-Screens
-
-- Main menu lacks Exit and adds Settings and mute (deliberate extras, keep if wanted). No splash,
-  "Character Created / Press Ok" step, welcome or two introduction pages (`s9[3..5]`).
-- Class choice and class info use a different layout; info shows extra starting gear.
-- Continue is a hub with Resume, Browse All Dungeons and Inventory.
-- Options lacks Clue Log and Reveal Traitor and preselects Inventory. Stats shows gold, lacks xp/10,
-  ailments and gift points, and reads class-table attributes. Skills shows all 14 with caps and no info
-  popup. Spells cannot ready a spell. Save returns to Options; Load confirms; Quit saves and goes to the
-  main menu.
-
-Saves
-
-- Autosave on every step. Only one dungeon's dead monsters and opened chests persist. No event flags,
-  champion or Eustacia state per this spec, camp mark, gift points or bags. Quest state is stored apart
-  from progress, so Load does not roll it back.
-
-### Changes, in dependency order
-
-| # | size | change | files |
-|---|---|---|---|
-| 1 | M | New quest state (flags, traitor, suspicion, rumor step, per-champion fields, firstVisit, gift points, deathGreeting); save it together with the rest of the game; migration from `SAVE_VERSION` 1 (keep traitor, reset the rest) | `src/quest.js`, `src/save.js`, `src/session.js` |
-| 2 | M | Pure rule functions: greeting, rumor, shared roll, befriend, threaten, train, give, ask, clue log, reset; tests with a scripted RNG | `src/quest.js`, `test/` |
-| 3 | S | List-menu and popup screen helpers matching the original flow (title, prompt, entries, Cancel/OK targets) | `src/screens/menus.js` or new `src/screens/ui.js` |
-| 4 | M | Champion screens on the helpers: menu, train, give, befriend, threaten, ask, warp | `src/screens/npcs.js` |
-| 5 | M | Eustacia screens; remove clue list and accuse buttons | `src/screens/npcs.js` |
-| 6 | S | Champions into levels 3/12/21/30, out of camp (see `world.md`) | `src/dungeonGenReal.js`, `src/play.js` |
-| 7 | M | Camp mark, Warp Rune, warps and arrival points | `src/play.js`, `src/screens/npcs.js`, `src/save.js` |
-| 8 | S | Gift points on pickup; level-up hook calls the champion reset (needs the level-up screen from `character.md`) | `src/screens/encounters.js`, `src/skillProgression.js`, `src/quest.js` |
-| 9 | S | Clue Log and Reveal Traitor in Options; StarFrost | `src/screens/options.js`, `src/quest.js` |
-| 10 | M | Siege waves, boss, Victory and Game Over (needs real-time tick and persistent level monsters, `realtime.md`) | `src/play.js`, `src/quest.js`, `src/screens/encounters.js` |
-| 11 | S | Death: keep the world, keep progress, wake at (13,6) W, 5 s screen; settle gift retention first | `src/screens/encounters.js`, `src/play.js` |
-| 12 | M | Peddler Buy/Sell menus and limits | `src/screens/npcs.js`, `src/save.js` |
-| 13 | S | Intro flow: splash, character-created step, welcome and introduction pages | `src/screens/creation.js`, `src/screens/menus.js` |
-| 14 | M | Options screens: order, Stats, Skills info, spell readying, Save/Load/Quit behaviour; decide on autosave, Continue hub and dungeon browser as optional extras | `src/screens/options.js`, `src/screens/menus.js`, `src/save.js` |
+- The accusation can be made once (the original allows repeating it).
+- A running siege is saved; in the original, loading stops the waves.
+- Death keeps unworn gifts.
+- The save byte bug (section 13) and the first-launch exit (section 12.1) are not reproduced.
+- The game saves as you play, and Continue Game resumes from that. The original has no autosave. The manual Save
+  and Load slot works beside it.
+- Quit Game saves and returns to the main menu; the original closes without saving. Exit leaves for the landing page.
+- A finished game shows its last screen on Continue, with "Load saved game" if the manual slot holds an unfinished one.
+- Settings is an extra sixth entry on the main menu, holding the Original switch. With it off: difficulty, sound,
+  the dungeon browser, a skippable splash, a question before Load Game, a Leave button and the top-down map.
+  Leave and the browser are not offered during the siege.
+- Screens were matched against the drawing code, not against screenshots (except the in-game view).

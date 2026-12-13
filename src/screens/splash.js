@@ -1,11 +1,12 @@
 // The start-up sequence: the title card over a loading bar (at least 4 s), the
-// Vir2L copyright card (2 s), then the title card again (1 s). A tap or a key
-// skips it, which the original does not allow.
+// Vir2L copyright card (2 s), then the title card again (1 s). With Original off
+// a tap or a key skips it, which the original does not allow.
 import {
   loadCharData, loadDropData, loadGeomData, loadHelpSections, loadItemData, loadMonsterData,
   loadNpcStrings, loadSpellData,
 } from '../data.js';
 import { loadArt } from '../firstPersonView.js';
+import { isOriginal } from '../save.js';
 import { session } from '../session.js';
 import { renderPhone } from './ui.js';
 
@@ -41,10 +42,12 @@ const wait = (ms) => new Promise((resolve) => { window.setTimeout(resolve, ms); 
 // Loads everything while the title card is up, then calls done().
 export async function showSplash(done) {
   let finished = false;
+  const skippable = !isOriginal();
   const show = (html, variant = '') => {
-    renderPhone('The Elder Scrolls Travels: Dawnstar', `${html}<span class="og-skip">Tap to skip</span>`, variant);
+    const hint = skippable ? '<span class="og-skip">Tap to skip</span>' : '';
+    renderPhone('The Elder Scrolls Travels: Dawnstar', `${html}${hint}`, variant);
     session.activeCleanup = stop;
-    document.querySelector('.og-phone').addEventListener('click', finish);
+    if (skippable) document.querySelector('.og-phone').addEventListener('click', finish);
   };
   // Only a fresh key press skips, not a modifier or a browser shortcut.
   const onKey = (event) => {
@@ -72,7 +75,7 @@ export async function showSplash(done) {
   const loading = tasks.map((task) => task().catch(() => {}).then(() => { loaded++; }));
 
   show(title(true));
-  window.addEventListener('keydown', onKey);
+  if (skippable) window.addEventListener('keydown', onKey);
   for (let elapsed = 0; !finished && (loaded < loading.length || elapsed < LOADING_MS); elapsed += STEP_MS) {
     const bar = document.querySelector('.og-loading i');
     if (bar) bar.style.width = `${100 * Math.min(loaded / loading.length, elapsed / LOADING_MS)}%`;

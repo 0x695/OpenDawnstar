@@ -5,16 +5,16 @@
 import { createStats } from './advance.js';
 import { startingSpells } from './magic.js';
 
-// The original starts with 50; 100 is a deliberate choice of this port.
-export const STARTING_GOLD = 100;
+export const STARTING_GOLD = 50; // the original's
+export const EXTRA_STARTING_GOLD = 100; // this port's, with Original off
 
 // row: the class's charin.json `classStats` row. The pack starts empty:
 // inventory.grantStartingItems() fills it.
-export function createPlayer(name, row) {
+export function createPlayer(name, row, gold = STARTING_GOLD) {
   const stats = createStats(row);
   return {
     name,
-    gold: STARTING_GOLD,
+    gold,
     ...stats,
     ...startingSpells(stats.skillPairs),
     ailments: 0,

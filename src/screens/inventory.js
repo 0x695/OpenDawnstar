@@ -3,6 +3,7 @@ import { loadItemData, loadSpellData } from '../data.js';
 import { session } from '../session.js';
 import { loadRun, persistProgress, leaveView, mountDungeon, rollDie } from '../play.js';
 import { sfx } from '../audio.js';
+import { isOriginal } from '../save.js';
 import {
   ITEM, dropItem, equipItem, itemDetail, itemList, itemName, learnSpell, unequipItem,
 } from '../sim/inventory.js';
@@ -18,7 +19,8 @@ export async function showInventory(backTo, selected = 0, note = '') {
   showMenu({
     title: 'Inventory',
     prompt: `Your gold: ${player.gold}`,
-    html: note ? `<p class="og-footer" role="status">${escapeHtml(note)}</p>` : '',
+    // What just happened is this port's line; the original only shows the list.
+    html: note && !isOriginal() ? `<p class="og-footer" role="status">${escapeHtml(note)}</p>` : '',
     back: backTo,
     selected,
     entries: itemList(player, items).map(({ slot, label }) => ({
@@ -37,7 +39,7 @@ async function showItem(backTo, slot) {
   }
   showMenu({
     title: 'Item',
-    prompt: [...detail.lines, ...(detail.equipped ? ['Equipped.'] : [])].join('\n'),
+    prompt: [...detail.lines, ...(detail.equipped && !isOriginal() ? ['Equipped.'] : [])].join('\n'),
     back: () => showInventory(backTo, slot),
     entries: detail.actions.map((action) => ({
       label: ACTION_LABELS[action],

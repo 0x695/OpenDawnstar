@@ -1,12 +1,12 @@
 // A new game: class, class info, name, welcome and the two introduction pages.
-import { saveCharacter, clearProgress, saveQuestState } from '../save.js';
+import { saveCharacter, clearProgress, saveQuestState, isOriginal } from '../save.js';
 import { CLASS_STATS } from '../wikiData.js';
 import { createQuest } from '../sim/quest.js';
 import { loadCharData, loadItemData, loadNpcStrings } from '../data.js';
 import { session } from '../session.js';
 import { enterCamp, resetRun, rollDie } from '../play.js';
 import { grantStartingItems } from '../sim/inventory.js';
-import { createPlayer } from '../sim/player.js';
+import { createPlayer, STARTING_GOLD, EXTRA_STARTING_GOLD } from '../sim/player.js';
 import { NEW_GAME_START } from '../sim/world.js';
 import { showMainMenu } from './menus.js';
 import { escapeHtml, renderPhone, showMenu, showPopup, showProgress } from './ui.js';
@@ -109,7 +109,8 @@ export function showNameEntry(typed = '') {
 
 async function createCharacter(name) {
   const [data, items] = await Promise.all([loadCharData(), loadItemData()]);
-  const player = createPlayer(name, data.classStats[session.selectedClassIndex]);
+  const gold = isOriginal() ? STARTING_GOLD : EXTRA_STARTING_GOLD;
+  const player = createPlayer(name, data.classStats[session.selectedClassIndex], gold);
   grantStartingItems(player, items);
   saveCharacter(player);
   clearProgress(); // fresh character shouldn't inherit a previous one's in-dungeon state

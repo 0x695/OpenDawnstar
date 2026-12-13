@@ -19,7 +19,8 @@ function colorOf(flags) {
   return '#3a2f22'; // floor
 }
 
-// Same contract as mountFirstPersonView.
+// Same contract as mountFirstPersonView. The whole view is this port's, so it
+// is only mounted with Original off.
 export function mountDungeonView(container, opts) {
   const { world, getPos, sim, request, onLeave, onOptions } = opts;
   container.innerHTML = `
@@ -39,7 +40,7 @@ export function mountDungeonView(container, opts) {
         <button class="touch-btn" id="tp-down" aria-label="Down">\u2193</button>
         <div></div>
       </div>
-      <div class="btn-row"><button class="btn secondary" id="dg-leave">Leave</button><button class="btn secondary" id="view-toggle">First-Person View</button><button class="btn secondary" id="dg-camp">Camp</button><button class="btn secondary" id="dg-options">Options</button></div>
+      <div class="btn-row">${onLeave ? '<button class="btn secondary" id="dg-leave">Leave</button>' : ''}<button class="btn secondary" id="view-toggle">First-Person View</button><button class="btn secondary" id="dg-camp">Camp</button><button class="btn secondary" id="dg-options">Options</button></div>
     </div>
   `;
 
@@ -112,7 +113,7 @@ export function mountDungeonView(container, opts) {
     'tp-act': actions[' '],
     'tp-cast': actions[3],
     'tp-cycle': actions[5],
-    'dg-leave': () => onLeave && onLeave(),
+    'dg-leave': onLeave,
     'dg-options': actions.o,
     'dg-camp': actions[0],
   });

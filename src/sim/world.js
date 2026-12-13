@@ -248,11 +248,12 @@ export function entryPosition(geom, level) {
   return { level, x, y, facing };
 }
 
-// The position a save asks for, or a safe one if it has none or a bad one.
+// The position a save asks for, or a safe one if it has none or a bad one. A
+// monster may share the tile: warps do not look before they land.
 export function savedPosition(world, saved) {
   const level = saved.level >= CAMP_LEVEL && saved.level <= LAST_LEVEL ? saved.level : CAMP_LEVEL;
   const { x, y, facing } = saved.pos || {};
   const ok = level === saved.level && inside(levelSize(level), x, y)
-    && !(flagsAt(world, level, x, y) & (WALL | MONSTER | NPC));
+    && !(flagsAt(world, level, x, y) & (WALL | NPC));
   return ok ? { level, x, y, facing: FACING_DELTA[facing] ? facing : 1 } : entryPosition(world.data.geom, level);
 }

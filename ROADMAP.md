@@ -89,7 +89,7 @@ The original runs on a 4 ticks per second clock; ours is turn-based.
 Things this port added: sound, difficulty levels, touch controls, minimap
 sizes, the dungeon browser, the top-down map and 100 starting gold.
 
-- [ ] An "Original" setting, on by default, that turns the additions off
+- [x] An "Original" setting, on by default, that turns the additions off
       (touch controls stay)
 
 ---

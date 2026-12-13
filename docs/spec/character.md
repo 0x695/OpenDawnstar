@@ -231,21 +231,15 @@ Death: HP 0, "You're Dead!" for 5 s; restore current values; remove every non-eq
 
 ## Gaps in our code
 
-Listed differences come from reading `src/`; views were only grepped. Ordered by dependency.
+The rules above live in `src/sim/` (`advance.js`, `combat.js`, `effects.js`, `fatigue.js`, `inventory.js`,
+`loot.js`, `magic.js`, `player.js`, `camp.js`, `tables.js`). All 25 spells, ailments, the attribute choice on
+level-up, inventory actions, bags, loot tables, selling and the 24-slot pack are in. The spells that do nothing in
+the original do nothing here.
 
-1. (M) `src/save.js`: per-instance inventory entries (id, equipped flag, spell/charge byte), 24-slot cap; persist known spells, readied spell, ailments, effects, buffs, attribute values, level-up flags, gift points, warp mark. Migrate old saves.
-2. (S) `src/items.js`: category/slot/skill helpers, gift affinity decode, instance data.
-3. (S) `src/main.js`: gold 100 vs 50 is a documented user choice (confirm it stays); re-check name minimum length (ours 3).
-4. (L) `src/main.js`: inventory actions (equip, unequip, drop, learn, use, detail text), pack-full handling, no auto-equip on purchase or loot, sell flow.
-5. (M) `src/main.js`, `src/firstPersonView.js`: dropped bags, auto-pickup, monster drops; remove chest gold.
-6. (M) `src/dungeonGenReal.js`: use the monster table and tier lookup; 5 chests in top-weighted rooms with the first-chest gift by tier; rollLoot with scroll spell ids (ours picks uniformly from all items, including 100/101); match the original `R(n)` sequence.
-7. (M) `src/spellEffects.js`: real-second timers, -1/-2/-4 states, remove item 101 on expiry.
-8. (L) `src/spells.js`, `src/main.js`: apply effects on every outcome (ours fizzles on 0); all 25 spells; ready/cycle UI with 500 ms cooldown; fatigue x3 and Grievous Harm; use skillValue (fatigue penalty, StarFrost); Daedric only if the pack has room; drop the invented Paralyze effect.
-9. (M) `src/combat.js`: player diff must use weapon damage - mon[7] (ours uses attack skill); fatigue 7 on a hit; Shield/buffs in armor; Daedric best skill; weapon XP when dodging succeeds; ailment infliction. Difficulty multiplier is our addition.
-10. (M) `src/main.js`, views: ailment effects, step fatigue and idle regen.
-11. (M) `src/main.js`: camp/rest with interruptions.
-12. (M) `src/skillProgression.js`, `src/main.js`: attribute flags and the +3/+2/+1 choice; no full heal (ours gives flat +2 HP, +1 MP); champion reset; status screen reads live attributes; skills screen hides rank 0.
-13. (S) `src/main.js`: Eustacia Recovery must not restore fatigue; separate Cure and Warp.
-14. (S) `src/main.js`: death keeps the dungeon and monsters (ours regenerates and clears progress); decide on gift retention after verification.
-15. (S) `src/main.js`, `src/quest.js`: gift points and champion affinity bits; training cost 1 aid (ours 3); StarFrost.
-16. (S) Verify in KEmulator: unstored spell damage, the suspected no-op spells, gifts on death.
+Known differences:
+
+- Death keeps unworn gifts (UNCERTAIN, see section 7).
+- A new character gets 50 gold with the Original setting on, 100 with it off.
+- With Original off, the inventory also says when an item is equipped and reports what an action did.
+- Item and spell behaviour was rebuilt from the decompiled source; none of it has been compared with the running
+  original. UNCERTAIN marks above still need that check.

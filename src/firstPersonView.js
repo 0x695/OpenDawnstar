@@ -82,22 +82,28 @@ const FLASHES = {
   selfSpell: [7, 50, 80, 2, 2],
 };
 
-// opts: world, getPos, sim, request(requests), onLeave, onOptions.
+// The original's '*' map: small, or zoomed out to the wider one. Not saved, as
+// in the original.
+let zoomedOut = false;
+
+// opts: world, getPos, sim, request(requests), onLeave, onOptions, original.
+// onLeave: null for no Leave button. original: show nothing this port added.
 // Mounting is synchronous; the art is drawn when it arrives. Returns
 // { draw(flashes), destroy() }.
 export function mountFirstPersonView(container, opts) {
-  const { world, getPos, sim, request, onLeave, onOptions } = opts;
+  const { world, getPos, sim, request, onLeave, onOptions, original } = opts;
+  const extra = (html) => (original ? '' : html);
   const playerStats = sim.player;
   container.innerHTML = `
     <div class="screen">
-      <h1 id="fp-title"></h1>
-      <p class="sub" style="opacity:.65">Up/Down or W/S move, Left/Right or A/D turn, Q/E or 4/6 strafe. Space acts on what's ahead, 1 attacks, 3 or F casts, 5 or R changes spell, 0 or C camps, M resizes the minimap, O opens options.</p>
+      ${extra('<h1 id="fp-title"></h1>')}
+      <p class="sub" style="opacity:.65">Up/Down or W/S move, Left/Right or A/D turn, Q/E or 4/6 strafe. Space acts on what's ahead, 1 attacks, 3 or F casts, 5 or R changes spell, 0 or C camps, * or M ${original ? 'zooms the map' : 'resizes the minimap'}, O opens options.</p>
       <div class="fp-screen">
         <canvas id="fp-canvas" width="${SCREEN_W * SCALE}" height="${SCREEN_H * SCALE}"></canvas>
         ${ICON_X.map((x, i) => `<button class="fp-icon" id="fp-icon-${i}" tabindex="-1"
           style="left:${((x - 5) / SCREEN_W) * 100}%"></button>`).join('')}
       </div>
-      <div class="hud-line" id="fp-spell"></div>
+      ${extra('<div class="hud-line" id="fp-spell"></div>')}
       <div class="touch-pad">
         <button class="touch-btn small" id="tp-cast" aria-label="Cast spell">Cast</button>
         <button class="touch-btn" id="tp-fwd" aria-label="Forward">\u2191</button>
@@ -109,7 +115,7 @@ export function mountFirstPersonView(container, opts) {
         <button class="touch-btn" id="tp-back" aria-label="Back">\u2193</button>
         <button class="touch-btn" id="tp-sright" aria-label="Strafe right">\u21e2</button>
       </div>
-      <div class="btn-row"><button class="btn secondary" id="fp-leave">Leave</button><button class="btn secondary" id="view-toggle">Map View</button><button class="btn secondary" id="radar-size">Minimap Size</button><button class="btn secondary" id="fp-camp">Camp</button><button class="btn secondary" id="fp-options">Options</button></div>
+      <div class="btn-row">${onLeave ? '<button class="btn secondary" id="fp-leave">Leave</button>' : ''}${extra('<button class="btn secondary" id="view-toggle">Map View</button>')}<button class="btn secondary" id="radar-size">${original ? 'Map Zoom' : 'Minimap Size'}</button><button class="btn secondary" id="fp-camp">Camp</button><button class="btn secondary" id="fp-options">Options</button></div>
     </div>
   `;
 
@@ -195,7 +201,7 @@ export function mountFirstPersonView(container, opts) {
   function draw(flashes = []) {
     if (destroyed) return;
     player = getPos();
-    container.querySelector('#fp-title').textContent = levelName(player.level);
+    if (!original) container.querySelector('#fp-title').textContent = levelName(player.level);
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
 
@@ -218,7 +224,7 @@ export function mountFirstPersonView(container, opts) {
     drawPopup();
     flashes.forEach(drawFlash);
     if (!blind) drawRadar();
-    drawSpellLine();
+    if (!original) drawSpellLine();
   }
 
   function drawIcon(frame, x, y) {
@@ -314,11 +320,17 @@ export function mountFirstPersonView(container, opts) {
 
   const DIR_LETTERS = { 1: 'N', 2: 'E', 3: 'S', 4: 'W' };
   const RADAR_SIZES = [5, 7, 9];
+  const DEFAULT_SIZE = 1; // 7x7
   let radarSizeIdx = (() => {
     const saved = Number(localStorage.getItem('dawnstar_radar_size_idx'));
-    return RADAR_SIZES.includes(RADAR_SIZES[saved]) ? saved : 1; // default 7x7
+    return RADAR_SIZES.includes(RADAR_SIZES[saved]) ? saved : DEFAULT_SIZE;
   })();
   function cycleRadarSize() {
+    if (original) {
+      zoomedOut = !zoomedOut;
+      draw();
+      return;
+    }
     radarSizeIdx = (radarSizeIdx + 1) % RADAR_SIZES.length;
     localStorage.setItem('dawnstar_radar_size_idx', String(radarSizeIdx));
     draw();
@@ -327,8 +339,8 @@ export function mountFirstPersonView(container, opts) {
   // Always-visible FOV radar, top-left. Port of e.p()/e.a() via
   // dungeon.vision_grid — facing-relative sampling, exact pixel spec
   // (10,20 origin, 3px cells, 1px pad) and color legend from canvas.py.
-  // Grid size itself (originally fixed at 7x7) is adjustable here via
-  // cycleRadarSize() — not part of the original, added per request.
+  // The original has two: 7x7 in 3px cells, and 17x17 in 5px cells. With
+  // Original off, cycleRadarSize() picks 5, 7 or 9 in 3px cells instead.
   function visionCell(col, row, size) {
     const half = Math.floor(size / 2);
     const c = col - half, r = row - half;
@@ -341,14 +353,17 @@ export function mountFirstPersonView(container, opts) {
   }
 
   function drawRadar() {
-    const SIZE = RADAR_SIZES[radarSizeIdx], CELL = 3, PAD = 1;
-    const ox = 10, oy = 20;
+    const wide = original && zoomedOut;
+    const SIZE = wide ? 17 : original ? 7 : RADAR_SIZES[radarSizeIdx];
+    const CELL = wide ? 5 : 3;
+    const PAD = wide ? 2 : 1;
+    const [ox, oy] = wide ? [15, 25] : [10, 20];
     const total = PAD + SIZE * CELL;
 
     ctx.fillStyle = '#fff';
     ctx.font = '11px sans-serif';
     ctx.textBaseline = 'top';
-    ctx.fillText(DIR_LETTERS[player.facing] || 'N', 16, 9);
+    ctx.fillText(DIR_LETTERS[player.facing] || 'N', wide ? 58 : 16, 9);
     ctx.textBaseline = 'alphabetic';
 
     ctx.fillStyle = '#000';
@@ -431,7 +446,7 @@ export function mountFirstPersonView(container, opts) {
     'tp-act': actions[' '],
     'tp-cast': actions[3],
     'tp-cycle': actions[5],
-    'fp-leave': () => onLeave && onLeave(),
+    'fp-leave': onLeave,
     'radar-size': cycleRadarSize,
     'fp-options': actions.o,
     'fp-camp': actions[0],

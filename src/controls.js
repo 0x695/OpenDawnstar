@@ -20,7 +20,8 @@ export function actionKeys({ request, onOptions }) {
   };
 }
 
-// keys: { lower-case key: handler }; buttons: { element id: handler }.
+// keys: { lower-case key: handler }; buttons: { element id: handler }. Buttons
+// that are not on the page are skipped.
 // Returns the function that stops listening to the keyboard.
 export function bindControls(container, keys, buttons) {
   const onKey = (e) => {
