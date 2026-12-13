@@ -1,12 +1,16 @@
 // The people of the camp and the champions.
 import { sfx } from '../audio.js';
-import { attemptChampionAction, trainSkill, accuseTraitor, CHAMPION_NAMES, CHAMPION_TEACHABLE } from '../quest.js';
 import { loadCharData, loadItemData, loadNpcStrings } from '../data.js';
-import { render, ensureQuestState, persistQuestState, session } from '../session.js';
-import { enterCamp, mountDungeon, beginAmbush, persistProgress } from '../play.js';
-import { NEW_GAME_START } from '../sim/world.js';
-import { CATEGORY, categoryOf, itemName, removeItem } from '../sim/inventory.js';
-import { cureAllAilments } from '../sim/effects.js';
+import { session } from '../session.js';
+import { mountDungeon, movePlayer, persistProgress, rollDie } from '../play.js';
+import { gainSkillExp } from '../sim/advance.js';
+import { itemList } from '../sim/inventory.js';
+import {
+  ASK_TOPICS, CHAMPION_NAMES, NOTHING_TO_GIVE, SPEECHCRAFT,
+  ask, askRefusal, askTargets, befriend, championGreeting, championWarp, eustaciaCure,
+  eustaciaGreeting, eustaciaRecover, eustaciaRumor, give, threaten, train, trainChoices,
+  warpDestinations, warpToChampion, warpToLastLocation,
+} from '../sim/quest.js';
 import { SHOP_MESSAGES, buy, sell, sellList, shopStock } from '../sim/shop.js';
 import { escapeHtml, showMenu, showPopup } from './ui.js';
 
@@ -94,123 +98,171 @@ export async function showShop(npc) {
 }
 
 export async function showEustacia(npc) {
-  const npcStrings = await loadNpcStrings();
-  const greeting = (npcStrings[npc.dialogueGroup] || [])[0] || 'Welcome, traveler.';
-  const quest = ensureQuestState();
-  quest.metEustacia = true;
-  persistQuestState();
-  const { player } = session;
+  const strings = await loadNpcStrings();
+  const { player, quest, world } = session;
 
-  function render_(message = '', selected = 0) {
-    const cluesHtml = quest.cluesCollected.length
-      ? quest.cluesCollected.map((c) => `<p><strong>${CHAMPION_NAMES[c.championIdx]}:</strong> ${escapeHtml(c.text)}</p>`).join('')
-      : '<p>No clues gathered yet. Speak with the champions.</p>';
-    const accusations = quest.accused === null ? CHAMPION_NAMES.map((name, idx) => ({
-      label: `Accuse ${name}`,
-      onSelect: () => {
-        const correct = accuseTraitor(quest, idx);
-        persistQuestState();
-        beginAmbush(correct);
-        showAccusationResult(idx, correct);
-      },
-    })) : [];
-    const heal = (change, said, at) => () => {
-      change();
-      persistProgress();
-      sfx.heal();
-      render_(said, at);
-    };
+  function menu(selected = 0) {
+    const entries = [
+      ['Rumors', () => tell(eustaciaRumor(quest, strings, rollDie), 0)],
+      ['Cure', () => {
+        sfx.heal();
+        tell(eustaciaCure(player, strings), 1);
+      }],
+      ['Warp', warpList],
+      ['Recovery', () => {
+        sfx.heal();
+        tell(eustaciaRecover(player, strings), 3);
+      }],
+    ].map(([label, onSelect]) => ({ label, onSelect }));
+    showMenu({ title: npc.name, prompt: 'Welcome', entries, selected, back: leave, backLabel: 'Cancel' });
+  }
+
+  // Saves what the action changed; OK returns to her menu.
+  function tell(text, selected, next = () => menu(selected)) {
+    persistProgress();
+    showPopup(npc.name, text, next);
+  }
+
+  function warpList() {
     showMenu({
-      title: 'Eustacia',
-      html: `${speech(greeting)}
-        ${message ? `<p role="status"><strong>${escapeHtml(message)}</strong></p>` : ''}
-        <h2>Clues gathered</h2>${cluesHtml}`,
-      selected,
-      back: leave,
+      title: npc.name,
+      prompt: 'Warp where?',
+      back: () => menu(2),
       backLabel: 'Cancel',
-      entries: [
-        {
-          label: 'Cure',
-          onSelect: heal(() => cureAllAilments(player), npcStrings[npc.dialogueGroup]?.[9] || 'Your ailments are gone.', 0),
+      entries: warpDestinations(quest).map(({ id, label }) => ({
+        label,
+        onSelect: () => {
+          if (id !== 'last') {
+            sfx.door();
+            movePlayer(warpToChampion(world, id));
+            leave();
+            return;
+          }
+          const { text, pos } = warpToLastLocation(player, strings);
+          if (!pos) {
+            tell(text, 2);
+            return;
+          }
+          movePlayer(pos);
+          sfx.door();
+          tell(text, 2, leave);
         },
-        {
-          label: 'Recovery',
-          // Health and magicka only; fatigue comes back by itself.
-          onSelect: heal(() => Object.assign(player, { hp: player.maxHp, magicka: player.maxMagicka }),
-            npcStrings[npc.dialogueGroup]?.[12] || 'You feel restored.', 1),
-        },
-        ...accusations,
-      ],
+      })),
     });
   }
-  render_();
-}
 
-export function showAccusationResult(accusedIdx, correct) {
-  render(`
-    <h1>${correct ? 'The Traitor Revealed!' : 'A Grave Mistake'}</h1>
-    <p class="sub">${correct
-      ? `You were right \u2014 ${CHAMPION_NAMES[accusedIdx]} was the traitor all along. Dawnstar is safe.`
-      : `${CHAMPION_NAMES[accusedIdx]} was innocent. You've made a terrible error, and the real traitor remains free.`}</p>
-    <div class="btn-row"><button class="btn" id="menu">Continue</button></div>
-  `);
-  correct ? sfx.victory() : sfx.defeat();
-  document.getElementById('menu').addEventListener('click', () => enterCamp(NEW_GAME_START));
+  const greeting = eustaciaGreeting(quest, player, strings);
+  persistProgress();
+  if (greeting) showPopup(npc.name, greeting, () => menu());
+  else menu();
 }
 
 export async function showChampion(npc) {
-  const [data, npcStrings, items] = await Promise.all([loadCharData(), loadNpcStrings(), loadItemData()]);
-  const greeting = (npcStrings[npc.dialogueGroup] || [])[0] || '...';
-  const quest = ensureQuestState();
-  const champ = quest.champions[npc.championIdx];
-  const { player } = session;
-  const personality = player.attrs[6]; // PER
+  const [data, strings, items] = await Promise.all([loadCharData(), loadNpcStrings(), loadItemData()]);
+  const { player, quest } = session;
+  const champion = npc.championIdx;
 
-  function render_(message = '', selected = 0) {
-    const giftSlot = player.inventory.findIndex((e) => categoryOf(items, e.id) === CATEGORY.GIFT);
-    const act = (action, at) => () => {
-      const r = attemptChampionAction(quest, npc.championIdx, action, player.skillPairs[13][0], personality);
-      persistQuestState();
-      let said = r.success ? `${npc.name} responds well.` : `${npc.name} is unmoved.`;
-      if (r.clue) said += ' They share a clue with you!';
-      render_(said, at);
-    };
-    const give = () => {
-      const { id } = removeItem(player, giftSlot);
-      const r = attemptChampionAction(quest, npc.championIdx, 'gift', 0, personality);
-      persistQuestState();
-      persistProgress();
-      sfx.gold();
-      render_(`You gave ${itemName(items, id)}. ${r.clue ? 'They share a clue with you!' : `${npc.name} accepts the gift.`}`, 2);
-    };
-    const train = CHAMPION_TEACHABLE[npc.championIdx].map((skill, i) => ({
-      label: `Train ${data.skillNames[skill]} (${player.skillPairs[skill][0]})`,
-      disabled: champ.aidPoints < 3,
-      onSelect: () => {
-        const r = trainSkill(quest, npc.championIdx, player.skillPairs, skill);
-        persistQuestState();
-        persistProgress();
-        render_(r.trained ? `${data.skillNames[skill]} trained: ${r.before} to ${r.after}.` : r.reason, 3 + i);
-      },
-    }));
+  function menu(selected = 0) {
+    const entries = [
+      ['Train', trainList],
+      ['Give', giveList],
+      ['Befriend', () => persuade(befriend, 2)],
+      ['Threaten', () => persuade(threaten, 3)],
+      ['Ask a question', askWhat],
+      ['Warp', warp],
+    ].map(([label, onSelect]) => ({ label, onSelect }));
     showMenu({
       title: npc.name,
-      html: `${speech(greeting)}<p>Aid: ${champ.aidPoints} (training costs 3)</p>
-        ${message ? `<p role="status"><strong>${escapeHtml(message)}</strong></p>` : ''}`,
+      prompt: `Aid: ${quest.champions[champion].aid}`,
+      entries,
       selected,
       back: leave,
       backLabel: 'Cancel',
-      entries: [
-        { label: 'Befriend', onSelect: act('befriend', 0) },
-        { label: 'Threaten', onSelect: act('threaten', 1) },
-        {
-          label: giftSlot >= 0 ? `Give ${itemName(items, player.inventory[giftSlot].id)}` : 'Give (no gifts)',
-          disabled: giftSlot < 0,
-          onSelect: give,
-        },
-        ...train,
-      ],
     });
   }
-  render_();
+
+  // Saves what the action changed; OK returns to the menu.
+  function tell(text, selected) {
+    persistProgress();
+    showPopup(npc.name, text, () => menu(selected));
+  }
+
+  // A "... What?" list; Cancel goes back.
+  const choose = (prompt, entries, back) => (
+    showMenu({ title: npc.name, prompt, entries, back, backLabel: 'Cancel' })
+  );
+
+  function persuade(action, selected) {
+    const result = action(quest, champion, player, strings, rollDie);
+    if (result.speechcraftXp) gainSkillExp(player, SPEECHCRAFT, result.speechcraftXp);
+    tell(result.text, selected);
+  }
+
+  function trainList() {
+    const entries = trainChoices(champion, player, data.skillNames).map(({ skill, label }) => ({
+      label,
+      onSelect: () => {
+        const result = train(quest, champion, skill, player, strings, data.skillNames);
+        if (result.trained) sfx.levelUp();
+        tell(result.text, 0);
+      },
+    }));
+    choose('Train What?', entries, () => menu(0));
+  }
+
+  function giveList() {
+    const carried = itemList(player, items);
+    if (!carried.length) {
+      tell(NOTHING_TO_GIVE, 1);
+      return;
+    }
+    const entries = carried.map(({ slot, label }) => ({
+      label,
+      onSelect: () => {
+        const result = give(quest, champion, slot, player, items, strings);
+        if (result.given) sfx.gold();
+        tell(result.text, 1);
+      },
+    }));
+    choose('Give What?', entries, () => menu(1));
+  }
+
+  function askWhat() {
+    const refusal = askRefusal(quest, champion, strings);
+    if (refusal !== null) {
+      tell(refusal, 4);
+      return;
+    }
+    const entries = ASK_TOPICS.map((label, what) => ({ label, onSelect: () => askWhom(what) }));
+    choose('Ask about what?', entries, () => menu(4));
+  }
+
+  function askWhom(what) {
+    const entries = askTargets(champion).map((target, whom) => ({
+      label: CHAMPION_NAMES[target],
+      onSelect: () => tell(ask(quest, champion, what, whom, strings, rollDie).text, 4),
+    }));
+    choose('Ask about whom?', entries, askWhat);
+  }
+
+  function warp() {
+    showMenu({
+      title: npc.name,
+      prompt: 'Warp to camp',
+      back: () => menu(5),
+      backLabel: 'No',
+      entries: [{
+        label: 'Yes',
+        onSelect: () => {
+          sfx.door();
+          movePlayer(championWarp());
+          leave();
+        },
+      }],
+    });
+  }
+
+  const greeting = championGreeting(quest, champion, strings, rollDie);
+  persistProgress();
+  showPopup(npc.name, greeting, () => menu());
 }

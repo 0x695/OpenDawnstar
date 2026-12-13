@@ -19,7 +19,7 @@ export function showMenu({
     <div class="og-menu" role="dialog" aria-label="${escapeHtml(title)}">
       <div class="og-menu-header">${escapeHtml(title)}</div>
       <div class="og-menu-body">
-        ${prompt || html ? `<div class="og-content">${prompt ? `<p>${escapeHtml(prompt)}</p>` : ''}${html}</div>` : ''}
+        ${prompt || html ? `<div class="og-content">${prompt ? `<p class="og-prompt">${escapeHtml(prompt)}</p>` : ''}${html}</div>` : ''}
         <div id="og-entries"></div>
       </div>
       <div class="og-menu-footer">

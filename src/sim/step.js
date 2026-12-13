@@ -15,7 +15,7 @@
 
 import { SKILL_ATTRIBUTE, gainSkillExp } from './advance.js';
 import {
-  FINAL_BOSS_TYPE, ROAMER_TYPE, createCamp, requestCamp, spawnMonsterNear, tickAmbushSecond, tickCamp,
+  createCamp, requestCamp, spawnMonsterNear, tickCamp,
 } from './camp.js';
 import { attackReady, playerAttack } from './combat.js';
 import {
@@ -29,20 +29,23 @@ import {
   ALWAYS, MESSAGES, clearPopup, createPopup, namedMessage, showMessage, tickPopup,
 } from './messages.js';
 import { tickMonsters } from './monsterAI.js';
+import { createQuest, monsterKilled, onPlayerStepped, tickSiege } from './quest.js';
 import { computeVisibility } from './visibility.js';
 import {
-  CAMP_LEVEL, NPC, PORTAL, RETURN_POINT, WALL, levelName, lookAhead, step as worldStep,
+  NPC, PORTAL, RETURN_POINT, WALL, levelName, lookAhead, step as worldStep,
 } from './world.js';
 
 export const TICK_MS = 250;
 const END = 5; // attribute index
 
 // player: the record of docs/spec/state.md; everything about the character is
-// read from and written to it. ambush: createAmbush() from camp.js while the
-// waves are running, else null. damageScale: the difficulty multiplier.
-export function createSim({ world, player, pos, ambush = null, damageScale = 1 }) {
+// read from and written to it. quest: the state of quest.js, which holds the
+// siege and the ending. damageScale: the difficulty multiplier.
+export function createSim({
+  world, player, pos, quest = createQuest(null, { traitor: 0 }), damageScale = 1,
+}) {
   return {
-    world, player, pos, ambush, damageScale, camp: createCamp(),
+    world, player, pos, quest, damageScale, camp: createCamp(),
     now: 0, popup: createPopup(), pending: {}, dead: false,
     attackAt: -Infinity, castAt: -Infinity, secondMs: 0,
   };
@@ -105,8 +108,7 @@ function slay(state, monster, levelId, roll, events) {
   monsterDrop(state.world, levelId, monster, roll);
   showMessage(state.popup, MESSAGES.creatureDead);
   events.push({ type: 'monsterDied', monster });
-  if (monster.type === ROAMER_TYPE) state.player.specialEncounterResolved = true;
-  if (monster.type === FINAL_BOSS_TYPE) events.push({ type: 'victory' });
+  if (monsterKilled(state.quest, state.player, monster.type) === 'victory') events.push({ type: 'victory' });
 }
 
 function monsterTick(state, elapsedMs, roll, events) {
@@ -200,13 +202,12 @@ function secondTick(state, elapsedMs, roll, events) {
   const { expired } = tickSecond(player);
   if (player.hp !== hp || player.magicka !== magicka) events.push({ type: 'drained' });
   if (expired.length) events.push({ type: 'expired', effects: expired });
-  if (!state.ambush) return;
-  // The waves strike Dawnstar wherever the player is.
-  const wave = tickAmbushSecond(state.ambush, {
-    world: state.world,
-    pos: { level: CAMP_LEVEL },
-    avoid: state.pos.level === CAMP_LEVEL ? state.pos : null,
-  }, roll);
+  siegeSecond(state, roll, events);
+}
+
+// One second of the siege. The waves arrive wherever the player is.
+function siegeSecond(state, roll, events) {
+  const wave = tickSiege(state.quest, { world: state.world, pos: state.pos }, roll);
   if (wave.message) showMessage(state.popup, wave.message);
   if (wave.monsters.length) events.push({ type: 'ambush', monsters: wave.monsters });
   if (wave.gameOver) {
@@ -214,6 +215,18 @@ function secondTick(state, elapsedMs, roll, events) {
     state.pending = {};
     events.push({ type: 'overrun' });
   }
+}
+
+// Time spent on the death screen: nothing moves, but the siege goes on.
+export function waitDead(state, elapsedMs, roll) {
+  const events = [];
+  state.secondMs += elapsedMs;
+  if (state.secondMs >= 1000) {
+    state.secondMs -= 1000;
+    siegeSecond(state, roll, events);
+  }
+  tickPopup(state.popup, elapsedMs);
+  return events;
 }
 
 // Death costs what is not worn (gifts are spared) and ends every effect. The
@@ -313,6 +326,7 @@ function arrive(state, result, events) {
   const from = state.pos.level;
   if (result.kind === 'portal') state.player.warpMark = result.mark;
   state.pos = result.pos;
+  onPlayerStepped(state.quest);
   spendStep(state.player);
   const changedLevel = from !== result.pos.level;
   if (changedLevel) showMessage(state.popup, namedMessage(levelName(result.pos.level)));
@@ -421,7 +435,7 @@ export function useInventoryItem(state, slot, roll) {
 //   levelUp                          last; repeats until the choice is made
 export function step(state, requests, elapsedMs, roll) {
   const events = [];
-  if (state.dead) return events;
+  if (state.dead || state.quest.ended) return events;
 
   let rested = false;
   if (state.camp.mode) {

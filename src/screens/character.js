@@ -1,8 +1,8 @@
 // The character's screens: status, skills, spells and the level-up choice.
 import { loadCharData, loadSpellData } from '../data.js';
-import { session, ensureQuestState, persistQuestState } from '../session.js';
-import { ensurePlayer, persistProgress } from '../play.js';
-import { resetChampions } from '../quest.js';
+import { session } from '../session.js';
+import { ensurePlayer, ensureQuest, persistProgress } from '../play.js';
+import { onLevelUp } from '../sim/quest.js';
 import { sfx } from '../audio.js';
 import {
   LEVEL_UP_POINTS, SKILL_XP_PER_RANK, LEVEL_XP_PER_LEVEL, applyLevelUp, levelUpChoices,
@@ -116,10 +116,7 @@ export async function showLevelUp(done, picks = []) {
           showLevelUp(done, next);
           return;
         }
-        if (applyLevelUp(player, next)?.championReset) {
-          resetChampions(ensureQuestState());
-          persistQuestState();
-        }
+        if (applyLevelUp(player, next)?.championReset) onLevelUp(ensureQuest());
         sfx.levelUp();
         persistProgress();
         done();

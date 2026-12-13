@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TICK_MS, createSim, step, useInventoryItem } from '../src/sim/step.js';
+import { TICK_MS, createSim, step, useInventoryItem, waitDead } from '../src/sim/step.js';
+import { createQuest } from '../src/sim/quest.js';
 import { createPlayer } from '../src/sim/player.js';
 import { BAG, CHEST, WALL, createWorld, flagsAt, worldChanges } from '../src/sim/world.js';
 import { readData } from './helpers.js';
@@ -393,7 +394,8 @@ test('resting can use up a Camp Ward', () => {
 });
 
 test('ambush waves arrive by the second, and too many end the game', () => {
-  const sim = makeSim({ ambush: { seconds: 1, correct: false } });
+  const sim = makeSim();
+  sim.quest.ambush = { seconds: 1, correct: false };
   sim.pos = { level: 1, x: 9, y: 9, facing: 1 };
   Object.assign(sim.player, { hp: 100000, maxHp: 100000 });
   // Monsters appear in the middle of the camp, spread along its north road.
@@ -408,6 +410,30 @@ test('ambush waves arrive by the second, and too many end the game', () => {
     events = step(sim, {}, TICK_MS, centre);
   }
   assert.ok(types(events).includes('overrun'));
+  assert.equal(sim.quest.ended, 'overrun');
+  assert.deepEqual(tick(sim, { move: 'back' }), []);
+});
+
+test('waves arrive on the level the player is on, also on the death screen', () => {
+  const quest = createQuest(null, { traitor: 0 });
+  quest.ambush = { seconds: 1, correct: true };
+  const sim = makeSim({ quest });
+  sim.dead = true;
+  const events = [];
+  for (let i = 0; i < 8; i++) events.push(...waitDead(sim, TICK_MS, roll));
+  assert.equal(quest.ambush.seconds, 3);
+  assert.deepEqual(types(events), ['ambush']);
+  assert.equal(sim.world.level(2).monsters.length, 1);
+  assert.equal(sim.world.level(1).monsters.length, 0);
+});
+
+test('a step that changes tile drops the death greeting; a turn does not', () => {
+  const sim = makeSim();
+  sim.quest.deathGreeting = true;
+  tick(sim, { move: 'turnLeft' });
+  assert.equal(sim.quest.deathGreeting, true);
+  tick(sim, { move: 'strafeRight' });
+  assert.equal(sim.quest.deathGreeting, false);
 });
 
 test('killing the final boss is victory, and the roamer is remembered', () => {
@@ -417,6 +443,7 @@ test('killing the final boss is victory, and the roamer is remembered', () => {
     Object.assign(monster, { type, typeIdx: type });
     const events = tick(sim, { attack: true });
     assert.equal(types(events).includes('victory'), event === 'victory');
-    assert.equal(Boolean(sim.player.specialEncounterResolved), type === 41);
+    assert.equal(sim.quest.ended, event);
+    assert.equal(sim.player.specialEncounterResolved, type === 41);
   }
 });

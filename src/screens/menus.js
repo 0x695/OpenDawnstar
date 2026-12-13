@@ -1,12 +1,16 @@
-import { setFlag, hasSavedGame, loadCharacter, loadProgress, saveDifficulty, loadDifficulty } from '../save.js';
+import {
+  setFlag, hasSavedGame, loadCharacter, loadProgress, saveDifficulty, loadDifficulty,
+  loadQuestState, loadSaveSlot, restoreSaveSlot,
+} from '../save.js';
 import { sfx, setMuted, isMuted } from '../audio.js';
-import { loadCharData, loadHelpSections } from '../data.js';
+import { loadCharData, loadHelpSections, loadNpcStrings } from '../data.js';
 import { render } from '../session.js';
 import { enterCamp, resetRun, resumeGame, showDungeonSelect } from '../play.js';
 import { NEW_GAME_START, levelName } from '../sim/world.js';
 import { showClassSelect } from './creation.js';
 import { showInventory } from './inventory.js';
-import { escapeHtml } from './ui.js';
+import { endScreen } from '../sim/quest.js';
+import { escapeHtml, showMenu } from './ui.js';
 
 export function showWelcome() {
   render(`
@@ -101,6 +105,11 @@ export async function showContinue() {
   }
   const { classNames } = await loadCharData();
   resetRun(); // continue from what is stored, not from this page's last game
+  const quest = loadQuestState();
+  if (quest?.ended) {
+    await showFinished(quest);
+    return;
+  }
   const c = loadCharacter();
   const progress = loadProgress();
   const resumeLabel = progress ? `Resume in ${levelName(progress.level)}` : null;
@@ -122,6 +131,25 @@ export async function showContinue() {
   if (resumeLabel) {
     document.getElementById('resume').addEventListener('click', () => resumeGame());
   }
+}
+
+// A finished game cannot be continued; only the manual save can be gone back to.
+async function showFinished(quest) {
+  const { title, text } = endScreen(quest, await loadNpcStrings());
+  const slot = loadSaveSlot();
+  showMenu({
+    title,
+    prompt: text,
+    back: showMainMenu,
+    entries: slot?.character && !slot.quest?.ended ? [{
+      label: 'Load saved game',
+      onSelect: () => {
+        if (!restoreSaveSlot()) return;
+        resetRun();
+        resumeGame();
+      },
+    }] : [],
+  });
 }
 
 export async function showHelpStub(backTo) {

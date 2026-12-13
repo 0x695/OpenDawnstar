@@ -1,9 +1,9 @@
 import { saveCharacter, clearProgress, saveQuestState } from '../save.js';
 import { CLASS_STATS, CLASS_SKILLS } from '../wikiData.js';
-import { newQuestState } from '../quest.js';
+import { createQuest } from '../sim/quest.js';
 import { loadCharData, loadItemData } from '../data.js';
 import { render, session } from '../session.js';
-import { enterCamp, resetRun } from '../play.js';
+import { enterCamp, resetRun, rollDie } from '../play.js';
 import { derivedMaxima } from '../sim/advance.js';
 import { grantStartingItems } from '../sim/inventory.js';
 import { createPlayer } from '../sim/player.js';
@@ -121,8 +121,8 @@ export function showNameEntry() {
     saveCharacter(player);
     clearProgress(); // fresh character shouldn't inherit a previous one's in-dungeon state
     resetRun(); // nor a previous one's world
-    session.questState = newQuestState(); // fresh traitor mystery per playthrough
-    saveQuestState(session.questState);
+    session.quest = createQuest(rollDie); // a new traitor for every playthrough
+    saveQuestState(session.quest);
     showCharacterCreated(val, data.classNames[idx]);
   };
   document.getElementById('ok').addEventListener('click', confirm);

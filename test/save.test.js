@@ -74,7 +74,7 @@ test('a version 2 save becomes one player record', () => {
   assert.deepEqual(c.warpMark, { level: 4, x: 1, y: 1, facing: 1 });
   assert.equal(c.specialEncounterResolved, true);
   assert.deepEqual(save.loadProgress(), {
-    level: 4, pos: { x: 2, y: 3, facing: 2 }, ambush: null, levels: { 4: { dead: ['m1'], opened: [] } },
+    level: 4, pos: { x: 2, y: 3, facing: 2 }, levels: { 4: { dead: ['m1'], opened: [] } },
   });
 });
 
@@ -100,7 +100,25 @@ test('the manual save from version 2 is upgraded too', () => {
   assert.equal(save.loadCharacter().inventory.length, 4);
   assert.equal(save.loadCharacter().level, 3);
   assert.equal(save.loadProgress().player, undefined);
-  assert.equal(save.loadQuestState().traitorIndex, 1);
+  assert.equal(save.loadQuestState().traitor, 1);
+});
+
+test('a version 3 quest keeps its traitor, and a running siege moves into it', () => {
+  store.set('dawnstar_version', '3');
+  save.saveCharacter({ name: 'Ann', skillPairs: [] });
+  save.saveProgress({ level: 1, pos: null, ambush: { seconds: 30, correct: false }, levels: {} });
+  save.saveQuestState({ traitorIndex: 2, accused: 0, cluesCollected: [] });
+  store.set('dawnstar_slot', JSON.stringify({
+    character: save.loadCharacter(), progress: { level: 3, ambush: null }, quest: { traitorIndex: 3 },
+  }));
+  migrate();
+  const quest = save.loadQuestState();
+  assert.deepEqual([quest.traitor, quest.accused, quest.flags.length], [2, 0, 96]);
+  assert.deepEqual(quest.ambush, { seconds: 30, correct: false });
+  assert.deepEqual(save.loadProgress(), { level: 1, pos: null, levels: {} });
+  const slot = save.loadSaveSlot();
+  assert.deepEqual([slot.quest.traitor, slot.quest.accused, slot.quest.ambush], [3, null, null]);
+  assert.deepEqual(slot.progress, { level: 3 });
 });
 
 test('a player record round-trips and migrating again changes nothing', () => {

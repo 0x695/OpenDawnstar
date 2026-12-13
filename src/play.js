@@ -1,22 +1,23 @@
 import {
   saveCharacter, loadCharacter, saveProgress, loadProgress, loadDifficulty, difficultyMultiplier,
+  saveQuestState, loadQuestState,
 } from './save.js';
 import {
   CAMP_LEVEL, LAST_LEVEL, NEW_GAME_START, RETURN_POINT,
   createWorld, entryPosition, levelName, savedPosition, worldChanges,
 } from './sim/world.js';
 import { createSim, step } from './sim/step.js';
-import { createAmbush, createCamp } from './sim/camp.js';
-import { grantStarFrost } from './sim/inventory.js';
+import { createCamp } from './sim/camp.js';
+import { createQuest, onDeath } from './sim/quest.js';
 import { startClock } from './realtime.js';
 import { mountDungeonView } from './dungeonView.js';
 import { mountFirstPersonView } from './firstPersonView.js';
 import { sfx } from './audio.js';
 import { loadMonsterData, loadItemData, loadSpellData, loadGeomData, loadDropData } from './data.js';
-import { render, app, session, ensureQuestState, persistQuestState } from './session.js';
+import { render, app, session } from './session.js';
 import { showMainMenu } from './screens/menus.js';
 import { showOptionsMenu } from './screens/options.js';
-import { showGameOver, showOverrun, showVictory } from './screens/encounters.js';
+import { showDeath, showEnding } from './screens/encounters.js';
 import { showLevelUp } from './screens/character.js';
 import { showShop, showEustacia, showChampion } from './screens/npcs.js';
 
@@ -30,13 +31,19 @@ export function ensurePlayer() {
   return player;
 }
 
+export const rollDie = (n) => 1 + Math.floor(Math.random() * n);
+
+export function ensureQuest() {
+  session.quest ??= loadQuestState() ?? createQuest(rollDie);
+  return session.quest;
+}
+
 export function resetRun() {
   session.player = null;
-  session.questState = null;
+  session.quest = null;
   session.world = null;
   session.sim = null;
   session.pos = null;
-  session.ambush = null;
 }
 
 export async function ensureWorld() {
@@ -46,13 +53,13 @@ export async function ensureWorld() {
   const saved = loadProgress();
   session.world = createWorld({ geom, monsters, items, drops, spells }, (saved && saved.levels) || {});
   session.pos = saved ? savedPosition(session.world, saved) : null;
-  session.ambush = (saved && saved.ambush) || null;
   return session.world;
 }
 
 // The running game without its view, for screens that act on it (the pack).
 export async function loadRun() {
   ensurePlayer();
+  ensureQuest();
   await ensureWorld();
   session.pos ??= { ...NEW_GAME_START };
   return currentSim();
@@ -63,9 +70,15 @@ async function enterWorld(choosePosition) {
   closeView();
   const serial = ++session.screenSerial;
   ensurePlayer();
+  const quest = ensureQuest();
   await ensureWorld();
   // Another screen was opened while this one was loading.
   if (serial !== session.screenSerial) return;
+  // A finished game only has its last screen left.
+  if (quest.ended) {
+    showEnding();
+    return;
+  }
   session.pos = { ...choosePosition(session.pos) };
   if (session.sim) session.sim.camp = createCamp(); // walking away ends a rest
   mountDungeon();
@@ -92,35 +105,16 @@ export function resumeGame() {
 export function persistProgress() {
   if (!session.player) return;
   saveCharacter(session.player);
+  if (session.quest) saveQuestState(session.quest);
   if (!session.world || !session.pos) return;
   const { level, x, y, facing } = session.pos;
-  saveProgress({
-    level,
-    pos: { x, y, facing },
-    ambush: session.ambush,
-    levels: worldChanges(session.world),
-  });
+  saveProgress({ level, pos: { x, y, facing }, levels: worldChanges(session.world) });
 }
 
-// The waves that follow the accusation: the player is put back in the middle of
-// Dawnstar, and a correct accusation earns the StarFrost bonus.
-export function beginAmbush(correct) {
-  session.ambush = createAmbush(correct);
-  session.player.specialEncounterResolved = true;
-  if (correct) grantStarFrost(session.player, session.world.data.items);
-  session.pos = { ...NEW_GAME_START };
-  persistProgress();
-}
-
-// Ends the waves after too many attackers got in, so the game can go on: the
-// attackers leave and the accusation can be made again.
-function loseTown() {
-  session.ambush = null;
-  session.world.level(CAMP_LEVEL).monsters.length = 0;
-  session.pos = { ...RETURN_POINT };
-  const quest = ensureQuestState();
-  quest.accused = null;
-  persistQuestState();
+// Warps and the reveal: puts the player somewhere else without a step.
+export function movePlayer(pos) {
+  session.pos = { ...pos };
+  if (session.sim) session.sim.camp = createCamp();
   persistProgress();
 }
 
@@ -136,7 +130,7 @@ function currentSim() {
   }
   Object.assign(session.sim, {
     pos: session.pos,
-    ambush: session.ambush,
+    quest: ensureQuest(),
     damageScale: difficultyMultiplier(loadDifficulty()),
     pending: {},
     dead: false,
@@ -147,8 +141,6 @@ function currentSim() {
 export function closeView() {
   if (session.activeCleanup) { session.activeCleanup(); session.activeCleanup = null; }
 }
-
-export const rollDie = (n) => 1 + Math.floor(Math.random() * n);
 
 // Sounds and saves for one tick's events. Returns what should happen to the
 // view: the effects to flash, and a screen to open instead, if any.
@@ -183,7 +175,7 @@ function handleEvents(events) {
       case 'levelUp': levelUp = true; continue;
       case 'victory':
       case 'overrun': ending = event.type; break;
-      case 'death': death = event; break;
+      case 'death': death = onDeath(session.quest, session.player); break;
     }
     changed = true;
   }
@@ -194,21 +186,14 @@ function handleEvents(events) {
 // Acts on anything that takes the game off the dungeon view. Returns whether
 // another screen was opened.
 export function leaveView({ npc, death, ending, levelUp }) {
-  if (ending === 'overrun') {
+  // A finished game comes first: the same tick may also have been fatal.
+  if (ending) {
     closeView();
-    loseTown();
-    sfx.defeat();
-    showOverrun();
+    showEnding();
   } else if (death) {
     closeView();
     sfx.defeat();
-    showGameOver(death.lost);
-  } else if (ending === 'victory') {
-    closeView();
-    session.ambush = null;
-    persistProgress();
-    sfx.victory();
-    showVictory();
+    showDeath(death);
   } else if (levelUp) {
     closeView();
     sfx.levelUp();
@@ -242,10 +227,13 @@ export function mountDungeon(first = {}) {
     sim.pos = session.pos;
     const taken = requests;
     requests = {};
+    const second = session.quest.ambush?.seconds;
     const events = step(sim, taken, elapsedMs, rollDie);
     session.pos = sim.pos;
 
     const result = handleEvents(events);
+    // The siege count moves on in quiet seconds too.
+    if (session.quest.ambush?.seconds !== second) saveQuestState(session.quest);
     if (!leaveView(result)) view.draw(result.flashes);
   });
 

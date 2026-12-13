@@ -67,13 +67,13 @@ The original runs on a 4 ticks per second clock; ours is turn-based.
 
 ### 1.5 Quest and ending
 
-- [ ] Eustacia: rumors, cure, warp, recovery
-- [ ] Champions: train, give, befriend, threaten, ask, warp
-- [ ] Original rumor and clue text from `npcstrings.json`
-- [ ] Clue log
-- [ ] "Reveal Traitor", once, with consequences
-- [ ] Timed monster waves and the final boss
-- [ ] Victory and game-over screens
+- [x] Eustacia: rumors, cure, warp, recovery
+- [x] Champions: train, give, befriend, threaten, ask, warp
+- [x] Original rumor and clue text from `npcstrings.json`
+- [x] Clue log
+- [x] "Reveal Traitor", once, with consequences
+- [x] Timed monster waves and the final boss
+- [x] Victory and game-over screens
 
 ### 1.6 Look and feel
 

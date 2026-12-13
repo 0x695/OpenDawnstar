@@ -5,12 +5,13 @@
 
 import { SKILL_ATTRIBUTE } from './sim/advance.js';
 import { createPlayer } from './sim/player.js';
+import { createQuest } from './sim/quest.js';
 
 const PREFIX = 'dawnstar_';
 
 // Bump SAVE_VERSION when the shape of anything stored below changes, and add
 // the step that upgrades the previous version to MIGRATIONS.
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 // MIGRATIONS[n] upgrades a version n save to version n + 1.
 const MIGRATIONS = [
@@ -46,7 +47,30 @@ const MIGRATIONS = [
       localStorage.setItem(PREFIX + 'slot', JSON.stringify({ ...slot, ...next }));
     }
   },
+  // 3 -> 4: the quest was rewritten. Only the traitor carries over, and a
+  // running siege, which moves from progress into the quest. Manual save too.
+  ({ roll }) => {
+    const quest = readJson('quest');
+    if (quest || readJson('character')) {
+      const next = upgradeToV4(quest, readJson('progress'), roll);
+      saveQuestState(next.quest);
+      if (next.progress) saveProgress(next.progress);
+    }
+    const slot = readJson('slot');
+    if (slot && slot.character) {
+      const next = upgradeToV4(slot.quest, slot.progress, roll);
+      localStorage.setItem(PREFIX + 'slot', JSON.stringify({ ...slot, ...next }));
+    }
+  },
 ];
+
+function upgradeToV4(old, progress, roll) {
+  const quest = createQuest(roll, { traitor: old?.traitorIndex });
+  if (!progress) return { quest, progress };
+  const { ambush, ...rest } = progress;
+  if (ambush) Object.assign(quest, { ambush, accused: old?.accused ?? null });
+  return { quest, progress: rest };
+}
 
 const MAX_SLOTS = 24;
 const GIFT_IDS = [[52, 64, 1], [65, 76, 3], [77, 85, 5]]; // first, last, points
@@ -113,12 +137,15 @@ function upgradeToV3(character, progress, classStats) {
   return { character: player, progress: world };
 }
 
-// data: { classStats } from charin.json, needed by the steps that build records.
+const randomRoll = (n) => 1 + Math.floor(Math.random() * n);
+
+// data: { classStats } from charin.json, needed by the steps that build records,
+// and optionally roll(n), for the ones that have to draw a traitor.
 export function migrateSaves(data) {
   let version = Number(localStorage.getItem(PREFIX + 'version')) || 0;
   // A save from a newer build is left alone.
   if (version >= SAVE_VERSION) return;
-  for (; version < SAVE_VERSION; version++) MIGRATIONS[version](data);
+  for (; version < SAVE_VERSION; version++) MIGRATIONS[version]({ roll: randomRoll, ...data });
   localStorage.setItem(PREFIX + 'version', String(SAVE_VERSION));
 }
 
@@ -154,7 +181,7 @@ export function hasSavedGame() {
   return !!localStorage.getItem(PREFIX + 'character');
 }
 
-// Progress: position, the running ambush, and per level which monsters are
+// Progress: position, and per level which monsters are
 // dead, which chests are opened and what lies on the floor. Layouts are not
 // saved: they are regenerated from their seeds and these changes re-applied.
 export function saveProgress(state) {
@@ -169,8 +196,7 @@ export function clearProgress() {
   localStorage.removeItem(PREFIX + 'progress');
 }
 
-// Champion/traitor quest state (see quest.js). Separate key since it's
-// tied to the character's whole playthrough, not a single dungeon visit.
+// The quest state of sim/quest.js, saved as it is.
 export function saveQuestState(state) {
   localStorage.setItem(PREFIX + 'quest', JSON.stringify(state));
 }
