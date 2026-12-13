@@ -4,7 +4,7 @@ import { sfx } from '../audio.js';
 import { attemptChampionAction, trainSkill, accuseTraitor, CHAMPION_NAMES, CHAMPION_TEACHABLE } from '../quest.js';
 import { loadCharData, loadItemData, loadNpcStrings } from '../data.js';
 import { render, ensureQuestState, persistQuestState, session } from '../session.js';
-import { enterCamp, mountDungeon } from '../play.js';
+import { enterCamp, mountDungeon, beginAmbush } from '../play.js';
 import { NEW_GAME_START } from '../sim/world.js';
 
 export async function showShop(npc) {
@@ -75,8 +75,8 @@ export async function showEustacia(npc) {
       <div class="btn-row"><button class="btn" id="heal">Rest &amp; Heal (free)</button></div>
       <div style="margin-top:12px"><strong>Clues gathered</strong></div>
       ${cluesHtml}
-      <div style="margin-top:12px"><strong>Accuse the traitor</strong></div>
-      <div class="btn-row" style="flex-wrap:wrap">${accuseButtons}</div>
+      ${quest.accused === null ? `<div style="margin-top:12px"><strong>Accuse the traitor</strong></div>
+      <div class="btn-row" style="flex-wrap:wrap">${accuseButtons}</div>` : ''}
       <div class="btn-row"><button class="btn secondary" id="leave">Leave</button></div>
     `);
     document.getElementById('leave').addEventListener('click', () => mountDungeon());
@@ -92,6 +92,7 @@ export async function showEustacia(npc) {
         const idx = Number(btn.dataset.accuse);
         const correct = accuseTraitor(quest, idx);
         persistQuestState();
+        beginAmbush(correct);
         showAccusationResult(idx, correct);
       });
     });

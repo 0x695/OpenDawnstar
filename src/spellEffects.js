@@ -7,8 +7,8 @@
 //   - character.py's spell_effect_active (j.r): effect is active while
 //     spell_durations[id-1] > 0 (the -1/-2 sentinel branches are for
 //     other spells no class here starts with, and aren't ported).
-//   - canvas.py's per-move decrement loop: every positive duration ticks
-//     down by 1 each player move, clamped at 0. When Daedric Weapon's
+//   - Every positive duration ticks down by 1 each second (sim/step.js),
+//     clamped at 0. When Daedric Weapon's
 //     duration (index 5) hits 0, the conjured weapon is unequipped —
 //     ported exactly ("if i == 5: remove equipped item 101").
 

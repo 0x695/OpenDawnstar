@@ -2,7 +2,9 @@
 // Deliberately simple/clean rather than a replica of the original's
 // first-person corridor-view renderer (see PORT_NOTES.md for why).
 
-import { WALL, MONSTER, PORTAL, CHEST, NPC, flagsAt, levelName } from './sim/world.js';
+import { WALL, MONSTER, PORTAL, CHEST, NPC, FACING_DELTA, flagsAt, levelName } from './sim/world.js';
+import { actionKeys, bindControls } from './controls.js';
+import { readiedSpell } from './sim/step.js';
 
 const TILE = 16;
 
@@ -15,25 +17,27 @@ function colorOf(flags) {
   return '#3a2f22'; // floor
 }
 
+// Same contract as mountFirstPersonView.
 export function mountDungeonView(container, opts) {
-  const { world, getPos, onStep, onFace } = opts;
+  const { world, getPos, sim, request, onLeave, onOptions } = opts;
   container.innerHTML = `
     <div class="screen">
       <h1 id="dg-title"></h1>
-      <p class="sub" style="opacity:.65">Arrow keys / WASD to move. Walk into red tiles to fight, gold tiles for loot.</p>
+      <p class="sub" style="opacity:.65">Arrow keys / WASD to move. Face a red tile and press Space or 1 to attack, 3 or F to cast, 5 or R to change spell, 0 or C to camp. Walk into gold tiles for loot.</p>
       <canvas id="dg-canvas" style="width:100%;image-rendering:pixelated;border:1px solid #4a3c28;display:block;margin:0 auto;"></canvas>
+      <div class="hud-line" id="dg-status"></div>
       <div class="touch-pad">
-        <div></div>
+        <button class="touch-btn small" id="tp-cast" aria-label="Cast spell">Cast</button>
         <button class="touch-btn" id="tp-up" aria-label="Up">\u2191</button>
-        <div></div>
+        <button class="touch-btn small" id="tp-cycle" aria-label="Next spell">Spell</button>
         <button class="touch-btn" id="tp-left" aria-label="Left">\u2190</button>
-        <div></div>
+        <button class="touch-btn" id="tp-act" aria-label="Attack or use">\u2022</button>
         <button class="touch-btn" id="tp-right" aria-label="Right">\u2192</button>
         <div></div>
         <button class="touch-btn" id="tp-down" aria-label="Down">\u2193</button>
         <div></div>
       </div>
-      <div class="btn-row"><button class="btn secondary" id="dg-leave">Leave</button><button class="btn secondary" id="view-toggle">First-Person View</button><button class="btn secondary" id="dg-options">Options</button></div>
+      <div class="btn-row"><button class="btn secondary" id="dg-leave">Leave</button><button class="btn secondary" id="view-toggle">First-Person View</button><button class="btn secondary" id="dg-camp">Camp</button><button class="btn secondary" id="dg-options">Options</button></div>
     </div>
   `;
 
@@ -54,55 +58,61 @@ export function mountDungeonView(container, opts) {
         ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
       }
     }
+    const cx = player.x * TILE + TILE / 2;
+    const cy = player.y * TILE + TILE / 2;
     ctx.fillStyle = '#cbaa5c';
     ctx.beginPath();
-    ctx.arc(player.x * TILE + TILE / 2, player.y * TILE + TILE / 2, TILE / 2.5, 0, Math.PI * 2);
+    ctx.arc(cx, cy, TILE / 2.5, 0, Math.PI * 2);
     ctx.fill();
+    const [dx, dy] = FACING_DELTA[player.facing];
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(cx + dx * 5 - 2, cy + dy * 5 - 2, 4, 4);
+    if (sim.camp.mode) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 32px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('CAMPING', canvas.width / 2, canvas.height / 2);
+    }
+    drawStatus();
+  }
+
+  function drawStatus() {
+    const p = sim.player;
+    const id = readiedSpell(p);
+    const parts = [
+      `HP ${p.hp}/${p.maxHp}`, `MP ${p.magicka}/${p.maxMagicka}`, `Fatigue ${p.fatigue}/${p.maxFatigue}`,
+    ];
+    if (id) parts.push(sim.spells[id - 1].name);
+    if (sim.popup.lines) parts.push(sim.popup.lines.join(' ').trim());
+    container.querySelector('#dg-status').textContent = parts.join(' \u00b7 ');
   }
 
   // Arrows are compass directions here: face that way, then step.
-  function tryMove(dir) {
-    onFace(dir);
-    if (onStep(dir, false).moved) draw();
-  }
+  const move = (dir) => () => request({ move: dir });
+  const actions = actionKeys({ request, onOptions });
 
-  const keyHandler = (e) => {
-    switch (e.key) {
-      case 'ArrowUp': case 'w': case 'W': tryMove(1); e.preventDefault(); break;
-      case 'ArrowDown': case 's': case 'S': tryMove(3); e.preventDefault(); break;
-      case 'ArrowLeft': case 'a': case 'A': tryMove(4); e.preventDefault(); break;
-      case 'ArrowRight': case 'd': case 'D': tryMove(2); e.preventDefault(); break;
-      case 'Escape': case 'o': case 'O':
-        window.removeEventListener('keydown', keyHandler);
-        if (opts.onOptions) opts.onOptions();
-        e.preventDefault();
-        break;
-    }
-  };
-  window.addEventListener('keydown', keyHandler);
-
-  const touchBindings = [
-    ['tp-up', () => tryMove(1)],
-    ['tp-down', () => tryMove(3)],
-    ['tp-left', () => tryMove(4)],
-    ['tp-right', () => tryMove(2)],
-  ];
-  touchBindings.forEach(([id, fn]) => {
-    const el = container.querySelector('#' + id);
-    if (el) el.addEventListener('click', fn);
-  });
-
-  container.querySelector('#dg-leave').addEventListener('click', () => {
-    window.removeEventListener('keydown', keyHandler);
-    if (opts.onLeave) opts.onLeave();
-  });
-  const optionsBtn = container.querySelector('#dg-options');
-  if (optionsBtn) optionsBtn.addEventListener('click', () => {
-    window.removeEventListener('keydown', keyHandler);
-    if (opts.onOptions) opts.onOptions();
+  const unbind = bindControls(container, {
+    ...actions,
+    arrowup: move(1), w: move(1),
+    arrowright: move(2), d: move(2),
+    arrowdown: move(3), s: move(3),
+    arrowleft: move(4), a: move(4),
+  }, {
+    'tp-up': move(1),
+    'tp-right': move(2),
+    'tp-down': move(3),
+    'tp-left': move(4),
+    'tp-act': actions[' '],
+    'tp-cast': actions[3],
+    'tp-cycle': actions[5],
+    'dg-leave': () => onLeave && onLeave(),
+    'dg-options': actions.o,
+    'dg-camp': actions[0],
   });
 
   draw();
 
-  return () => window.removeEventListener('keydown', keyHandler);
+  return { draw, destroy: unbind };
 }

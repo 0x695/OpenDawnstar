@@ -20,6 +20,7 @@ export function showOptionsMenu() {
     ['Inventory', () => showInventory(showOptionsMenu)],
     ['Skills', () => showSkills(showOptionsMenu)],
     ['Spells', () => showSpellsList(showOptionsMenu)],
+    ['Camp', () => mountDungeon({ camp: true })],
     ['Save Game', () => saveGameAction()],
     ['Load Game', () => loadGameAction()],
     ['Help', () => showHelpStub(showOptionsMenu)],

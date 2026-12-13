@@ -28,7 +28,7 @@ or the game running in KEmulator, before building it.
 - [x] Credits named a repacker instead of Vir2L Studios
 - [x] Page is wider than a phone screen; buttons fall below the fold
 - [x] Class and difficulty cards can't be selected with the keyboard
-- [ ] "Load Game" is meaningless next to autosave on every move
+- [x] "Load Game" is meaningless next to autosave on every move
 
 ### 1.1 Groundwork
 
@@ -47,13 +47,13 @@ or the game running in KEmulator, before building it.
 
 The original runs on a 4 ticks per second clock; ours is turn-based.
 
-- [ ] Fight in the first-person view instead of a separate combat screen
-- [ ] Monsters move, and attack on their own timer
-- [ ] Attack and spell cooldowns
-- [ ] Strafing
-- [ ] Fatigue: spent by each step, regained over time
-- [ ] Camping to rest, with ambushes
-- [ ] See monsters, chests and bags at middle and far distance
+- [x] Fight in the first-person view instead of a separate combat screen
+- [x] Monsters move, and attack on their own timer
+- [x] Attack and spell cooldowns
+- [x] Strafing
+- [x] Fatigue: spent by each step, regained over time
+- [x] Camping to rest, with ambushes
+- [ ] See monsters, chests and bags at middle and far distance (bags arrive with 1.4)
 
 ### 1.4 Character and items
 

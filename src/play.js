@@ -1,19 +1,26 @@
-import { saveCharacter, loadCharacter, saveProgress, loadProgress } from './save.js';
+import {
+  saveCharacter, loadCharacter, saveProgress, loadProgress, addItemToInventory, autoEquip,
+  loadDifficulty, difficultyMultiplier,
+} from './save.js';
+import { equipSlot } from './items.js';
 import {
   CAMP_LEVEL, LAST_LEVEL, NEW_GAME_START, RETURN_POINT,
-  createWorld, entryPosition, levelName, lookAhead, savedPosition, step, worldChanges,
+  createWorld, entryPosition, levelName, savedPosition, worldChanges,
 } from './sim/world.js';
+import { createSim, step } from './sim/step.js';
+import { createAmbush, createCamp } from './sim/camp.js';
+import { startClock } from './realtime.js';
 import { mountDungeonView } from './dungeonView.js';
 import { mountFirstPersonView } from './firstPersonView.js';
 import { skillPairsFromRow } from './combat.js';
-import { tickSpellDurations, DAEDRIC_WEAPON_ITEM_INDEX } from './spellEffects.js';
+import { DAEDRIC_WEAPON_ITEM_INDEX } from './spellEffects.js';
 import { CLASS_STATS, computeCoreStats } from './wikiData.js';
 import { sfx } from './audio.js';
 import { loadCharData, loadMonsterData, loadItemData, loadSpellData, loadGeomData, loadDropData } from './data.js';
-import { render, app, session } from './session.js';
+import { render, app, session, ensureQuestState, persistQuestState } from './session.js';
 import { showMainMenu } from './screens/menus.js';
 import { showOptionsMenu } from './screens/options.js';
-import { showCombat, showChest } from './screens/encounters.js';
+import { showChest, showGameOver, showOverrun, showVictory } from './screens/encounters.js';
 import { showShop, showEustacia, showChampion } from './screens/npcs.js';
 
 export async function initLivePlayer(name, className, classIndex) {
@@ -33,6 +40,9 @@ export async function initLivePlayer(name, className, classIndex) {
     level: 1, levelXp: 0,
     spellDurations: new Array(25).fill(0),
     skillPairs, knownSpellIds,
+    endurance: row[7],
+    ailments: 0, safeCamping: false, increaseHarm: false, increaseArmor: false,
+    starFrost: false, specialEncounterResolved: false,
   };
 }
 
@@ -55,27 +65,34 @@ export function resetRun() {
   session.livePlayer = null;
   session.questState = null;
   session.world = null;
+  session.sim = null;
   session.pos = null;
   session.mark = null;
+  session.ambush = null;
 }
 
 export async function ensureWorld() {
   if (session.world) return session.world;
-  const [geom, monsters, items, drops] = await Promise.all(
-    [loadGeomData(), loadMonsterData(), loadItemData(), loadDropData()]);
+  const [geom, monsters, items, drops, spells] = await Promise.all(
+    [loadGeomData(), loadMonsterData(), loadItemData(), loadDropData(), loadSpellData()]);
   const saved = loadProgress();
-  session.world = createWorld({ geom, monsters, items, drops }, (saved && saved.levels) || {});
+  session.world = createWorld({ geom, monsters, items, drops, spells }, (saved && saved.levels) || {});
   session.mark = (saved && saved.mark) || null;
   session.pos = saved ? savedPosition(session.world, saved) : null;
+  session.ambush = (saved && saved.ambush) || null;
   return session.world;
 }
 
 // Loads what is needed, puts the player where choosePosition says, and draws.
 async function enterWorld(choosePosition) {
-  if (session.activeCleanup) { session.activeCleanup(); session.activeCleanup = null; }
+  closeView();
+  const serial = ++session.screenSerial;
   await ensureLivePlayer();
   await ensureWorld();
+  // Another screen was opened while this one was loading.
+  if (serial !== session.screenSerial) return;
   session.pos = { ...choosePosition(session.pos) };
+  if (session.sim) session.sim.camp = createCamp(); // walking away ends a rest
   mountDungeon();
 }
 
@@ -97,19 +114,26 @@ export function resumeGame() {
   return enterWorld((pos) => pos || NEW_GAME_START);
 }
 
-export function tickPlayerSpellEffects() {
-  if (!session.livePlayer) return;
-  const expired = tickSpellDurations(session.livePlayer);
-  if (expired.includes(6)) {
-    // Daedric Weapon expired — real behavior: unequip the conjured
-    // weapon if it's still equipped (canvas.py: "if i == 5: remove
-    // equipped item 101").
-    const c = loadCharacter();
-    if (c && c.equipped && c.equipped[0] === DAEDRIC_WEAPON_ITEM_INDEX) {
-      c.equipped[0] = null;
-      saveCharacter(c);
-    }
-  }
+function removeConjuredWeapon() {
+  const c = loadCharacter();
+  if (!c) return;
+  c.equipped = (c.equipped || []).map((idx) => (idx === DAEDRIC_WEAPON_ITEM_INDEX ? null : idx));
+  c.inventory = (c.inventory || []).filter((it) => it.index !== DAEDRIC_WEAPON_ITEM_INDEX);
+  saveCharacter(c);
+}
+
+function removeCarriedItem(index) {
+  const c = loadCharacter();
+  const at = c?.inventory?.findIndex((it) => it.index === index) ?? -1;
+  if (at < 0) return;
+  c.inventory.splice(at, 1);
+  saveCharacter(c);
+}
+
+// Death ends every running spell.
+export function endSpellEffects() {
+  session.livePlayer.spellDurations?.fill(0);
+  removeConjuredWeapon();
 }
 
 export function persistProgress() {
@@ -119,6 +143,7 @@ export function persistProgress() {
     level,
     pos: { x, y, facing },
     mark: session.mark,
+    ambush: session.ambush,
     levels: worldChanges(session.world),
     player: {
       hp: session.livePlayer.hp, maxHp: session.livePlayer.maxHp,
@@ -127,71 +152,194 @@ export function persistProgress() {
       level: session.livePlayer.level, levelXp: session.livePlayer.levelXp,
       skillPairs: session.livePlayer.skillPairs,
       spellDurations: session.livePlayer.spellDurations,
+      readiedSpell: session.livePlayer.readiedSpell,
+      starFrost: session.livePlayer.starFrost,
+      specialEncounterResolved: session.livePlayer.specialEncounterResolved,
     },
   });
 }
 
-function afterPlayerMoved() {
-  tickPlayerSpellEffects();
+// The waves that follow the accusation: the player is put back in the middle of
+// Dawnstar, and a correct accusation earns the StarFrost bonus.
+export function beginAmbush(correct) {
+  session.ambush = createAmbush(correct);
+  session.livePlayer.specialEncounterResolved = true;
+  if (correct) session.livePlayer.starFrost = true;
+  session.pos = { ...NEW_GAME_START };
   persistProgress();
 }
 
-function openEncounter({ monster, chest, npc }) {
-  if (monster) showCombat(monster);
-  else if (chest) showChest(chest);
+// Ends the waves after too many attackers got in, so the game can go on: the
+// attackers leave and the accusation can be made again.
+function loseTown() {
+  session.ambush = null;
+  session.world.level(CAMP_LEVEL).monsters.length = 0;
+  session.pos = { ...RETURN_POINT };
+  const quest = ensureQuestState();
+  quest.accused = null;
+  persistQuestState();
+  persistProgress();
+}
+
+function openEncounter({ chest, npc }) {
+  if (chest) showChest(chest);
   else if (!npc) return;
   else if (npc.type === 'eustacia') showEustacia(npc);
   else if (npc.type === 'champion') showChampion(npc);
   else showShop(npc);
 }
 
-// One step in direction dir. Returns whether the view needs redrawing, and
-// whether the player is now in another level.
-function movePlayer(dir, back) {
-  const result = step(session.world, session.pos, dir, back);
-  if (result.kind === 'blocked') return { moved: false };
-  if (result.kind !== 'move' && result.kind !== 'portal') {
-    openEncounter(result);
-    return { moved: false };
-  }
-  const from = session.pos.level;
-  if (result.kind === 'portal') {
-    session.mark = result.mark;
-    sfx.door();
-  }
-  session.pos = result.pos;
-  afterPlayerMoved();
-  return { moved: true, changedLevel: from !== result.pos.level };
-}
-
-export function mountDungeon() {
-  if (session.activeCleanup) { session.activeCleanup(); session.activeCleanup = null; }
-  const opts = {
-    world: session.world,
-    getPos: () => session.pos,
-    player: session.livePlayer,
-    onStep: movePlayer,
-    onFace: (facing) => { session.pos = { ...session.pos, facing }; },
-    onTurn: (delta) => {
-      session.pos = { ...session.pos, facing: ((session.pos.facing - 1 + delta + 4) % 4) + 1 };
-      afterPlayerMoved();
-    },
-    onAct: () => openEncounter(lookAhead(session.world, session.pos)),
-    onOptions: () => showOptionsMenu(),
-    onLeave: () => (session.pos.level === CAMP_LEVEL ? showMainMenu() : enterCamp()),
-  };
-  const mountFn = session.viewMode === 'fp' ? mountFirstPersonView : mountDungeonView;
-  const result = mountFn(app, opts);
-  Promise.resolve(result).then((cleanup) => {
-    session.activeCleanup = cleanup;
-    const btn = document.getElementById('view-toggle');
-    if (btn) btn.addEventListener('click', toggleViewMode);
-    persistProgress();
+// The six worn slots as sim/combat.js wants them.
+function equippedGear() {
+  const { items } = session.world.data;
+  const worn = loadCharacter()?.equipped || [];
+  return Array.from({ length: 6 }, (_, slot) => {
+    const idx = worn[slot];
+    return idx === null || idx === undefined ? null : { type: items.typeGroup[idx], value: items.tier[idx] };
   });
 }
 
-export function showDungeonSelect() {
+function currentSim() {
+  if (session.sim?.world !== session.world || session.sim.player !== session.livePlayer) {
+    session.sim = createSim({
+      world: session.world,
+      player: session.livePlayer,
+      endurance: session.livePlayer.endurance,
+      spells: session.world.data.spells,
+    });
+  }
+  Object.assign(session.sim, {
+    pos: session.pos,
+    mark: session.mark,
+    ambush: session.ambush,
+    inventory: (loadCharacter()?.inventory || []).map((it) => it.index + 1),
+    equipped: equippedGear(),
+    damageScale: difficultyMultiplier(loadDifficulty()),
+    pending: {},
+    dead: false,
+  });
+  return session.sim;
+}
+
+export function closeView() {
   if (session.activeCleanup) { session.activeCleanup(); session.activeCleanup = null; }
+}
+
+const SAFE_CAMPING_INDEX = 95; // item id 96, Camp Ward
+
+const rollDie = (n) => 1 + Math.floor(Math.random() * n);
+
+// Sounds, effects and saves for one tick's events. Returns what should happen
+// to the view: the effects to flash, and a screen to open instead, if any.
+function handleEvents(sim, events) {
+  const flashes = [];
+  let changed = false;
+  let encounter = null;
+  let died = false;
+  let ending = null;
+  for (const event of events) {
+    switch (event.type) {
+      case 'moved':
+        if (event.portal) sfx.door();
+        break;
+      case 'monsterAttack':
+        if (event.damage > 0) { sfx.hit(); flashes.push('monsterHit'); }
+        break;
+      case 'attack':
+        if (event.outcome > 0) { sfx.hit(); flashes.push('monsterHit'); } else sfx.miss();
+        break;
+      case 'cast':
+        if (event.success && event.spellId === 21) sfx.heal();
+        else if (event.success && event.spellId === 16) sfx.paralyze();
+        else sfx.cast();
+        if (event.success) flashes.push(event.offensive ? 'spellHit' : 'selfSpell');
+        break;
+      case 'monsterDied': sfx.victory(); break;
+      case 'levelUp': sfx.levelUp(); break;
+      case 'daedricConjured': {
+        const { items } = session.world.data;
+        removeConjuredWeapon();
+        addItemToInventory(DAEDRIC_WEAPON_ITEM_INDEX, items.names[DAEDRIC_WEAPON_ITEM_INDEX]);
+        autoEquip(DAEDRIC_WEAPON_ITEM_INDEX, equipSlot(items, DAEDRIC_WEAPON_ITEM_INDEX));
+        sim.equipped = equippedGear();
+        break;
+      }
+      case 'daedricExpired':
+        removeConjuredWeapon();
+        sim.equipped = equippedGear();
+        break;
+      case 'safeCampingLost': removeCarriedItem(SAFE_CAMPING_INDEX); break;
+      case 'interact': encounter = event; continue;
+      case 'victory':
+      case 'overrun': ending = event.type; break;
+      case 'death': died = true; break;
+    }
+    changed = true;
+  }
+  if (changed) persistProgress();
+  return { flashes, encounter, died, ending };
+}
+
+// Shows the dungeon view and runs the game clock until another screen opens.
+// first: requests for the first tick (the Options menu's Camp entry).
+export function mountDungeon(first = {}) {
+  closeView();
+  session.screenSerial++;
+  const sim = currentSim();
+  let requests = { ...first };
+
+  const mountFn = session.viewMode === 'fp' ? mountFirstPersonView : mountDungeonView;
+  const view = mountFn(app, {
+    world: session.world,
+    getPos: () => session.pos,
+    sim,
+    request: (more) => Object.assign(requests, more),
+    onOptions: () => showOptionsMenu(),
+    onLeave: () => (session.pos.level === CAMP_LEVEL ? showMainMenu() : enterCamp()),
+  });
+
+  const stopClock = startClock((elapsedMs) => {
+    sim.pos = session.pos;
+    sim.mark = session.mark;
+    const taken = requests;
+    requests = {};
+    const events = step(sim, taken, elapsedMs, rollDie);
+    session.pos = sim.pos;
+    session.mark = sim.mark;
+
+    const { flashes, encounter, died, ending } = handleEvents(sim, events);
+    if (ending === 'overrun') {
+      closeView();
+      loseTown();
+      sfx.defeat();
+      showOverrun();
+    } else if (died) {
+      closeView();
+      sfx.defeat();
+      showGameOver();
+    } else if (ending === 'victory') {
+      closeView();
+      session.ambush = null;
+      persistProgress();
+      sfx.victory();
+      showVictory();
+    } else if (encounter) {
+      closeView();
+      openEncounter(encounter);
+    } else view.draw(flashes);
+  });
+
+  session.activeCleanup = () => {
+    stopClock();
+    view.destroy();
+    sim.pending = {};
+    persistProgress();
+  };
+  document.getElementById('view-toggle')?.addEventListener('click', () => toggleViewMode());
+  persistProgress();
+}
+
+export function showDungeonSelect() {
   const levels = Array.from({ length: LAST_LEVEL - 1 }, (_, i) => i + 2);
   const buttons = levels
     .map((n) => `<button class="btn secondary" data-dungeon="${n}" title="${levelName(n)}" style="padding:8px">${n}</button>`)

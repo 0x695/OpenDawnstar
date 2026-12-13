@@ -149,6 +149,8 @@ button.class-card:focus-visible { outline: 2px solid #b5ecf6; outline-offset: 2p
   cursor: pointer;
   touch-action: manipulation;
 }
+.touch-btn.small { font-size: .8em; }
+.hud-line { text-align: center; font-size: .85em; min-height: 1.3em; margin-top: 6px; opacity: .85; }
 .touch-btn:active {
   background: #35291b;
   border-color: #cbaa5c;

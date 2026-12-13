@@ -4,11 +4,8 @@
 // wallsr.png/wallsi.png/floor3.png/panel.png sprites extracted from the
 // jar. This replaces the flat-color placeholder from dungeonView.js.
 //
-// Monster layered sprite compositing (AD_TABLE/A_TABLE/G_TABLE) lives in
-// monsterSprites.js, shared with the combat screen. Depth-scaled
-// mid/far-distance rendering (monsters visible but not directly ahead)
-// still isn't ported — only the directly-ahead case, which is all the
-// bump-to-fight encounter model needs.
+// What stands in view (monsters, chests and people at three distances, and the
+// NPC portrait) comes from sim/visibility.js; this file only blits it.
 
 // entry = [wallType, subIdx, dx, depth]; first match (nearest depth) wins.
 const WALL_TABLE = [
@@ -20,12 +17,12 @@ const WALL_TABLE = [
 ];
 const STRIP_X = [0, 0, 36, 72, 90, 108, 126, 144, 158, 176, 194, 212];
 
-// -- layered monster/NPC compositing, verbatim from the reference's
-// canvas.py (itself a port of e.java's AD/A/G tables and e.c(Graphics,...))
-import { MONSTER_O_FILES, drawLayeredMonster, drawGenericNpc } from './monsterSprites.js';
+import { MONSTER_O_FILES, blitFrame, loadMonsterSprites } from './monsterSprites.js';
+import { actionKeys, bindControls } from './controls.js';
+import { readiedSpell } from './sim/step.js';
+import { computeVisibility } from './sim/visibility.js';
 import {
-  CAMP_LEVEL, WALL, MONSTER, PORTAL, CHEST, NPC, GATE,
-  levelName, locate, viewFlags, monsterAt, chestAt, npcAt,
+  CAMP_LEVEL, WALL, MONSTER, PORTAL, CHEST, NPC, GATE, levelName, viewFlags,
 } from './sim/world.js';
 
 const VIEW_W = 180;   // 10 columns x 18px
@@ -42,26 +39,64 @@ function loadImage(src) {
   });
 }
 
-export async function mountFirstPersonView(container, opts) {
-  const { world, getPos, onStep, onTurn, onAct, onLeave, onOptions, player: playerStats } = opts;
+// Object images besides the monsters' own.
+const OBJECT_FILES = [
+  'chestnearclosed', 'chestmidclosed', 'chestfarclosed', 'baglarge', 'bagmid', 'bagsmall',
+];
+
+// Loaded once and kept, so remounting the view draws at once.
+// sprites: by the file name sim/visibility.js asks for.
+const art = { sprites: {} };
+let artLoading = null;
+function loadArt() {
+  artLoading ??= Promise.all([
+    ...['wallsR:wallsr', 'wallsI:wallsi', 'floor:floor3', 'floorIce:floorIce', 'panel:panel',
+      'gate:gate', 'icons:icons'].map(async (entry) => {
+      const [key, file] = entry.split(':');
+      art[key] = await loadImage(`assets/img/${file}.png`);
+    }),
+    loadMonsterSprites().then((images) => {
+      MONSTER_O_FILES.forEach((file, i) => { art.sprites[file] = images[i]; });
+    }),
+    ...OBJECT_FILES.map(async (file) => {
+      art.sprites[`${file}.png`] = await loadImage(`assets/img/${file}.png`);
+    }),
+  ]);
+  return artLoading;
+}
+
+// Effect icons: frame of icons.png, and x, y, x spread, y spread.
+const FLASHES = {
+  monsterHit: [6, 40, 50, 30, 20],
+  spellHit: [8, 40, 50, 30, 22],
+  selfSpell: [7, 50, 80, 2, 2],
+};
+
+// opts: world, getPos, sim, request(requests), onLeave, onOptions.
+// Mounting is synchronous; the art is drawn when it arrives. Returns
+// { draw(flashes), destroy() }.
+export function mountFirstPersonView(container, opts) {
+  const { world, getPos, sim, request, onLeave, onOptions } = opts;
+  const playerStats = sim.player;
   container.innerHTML = `
     <div class="screen">
       <h1 id="fp-title"></h1>
-      <p class="sub" style="opacity:.65">Arrows/WASD to move and turn, or use the pad below. Space/Enter/the middle button acts on what's ahead. Press * or M (or the button below) to resize the minimap.</p>
+      <p class="sub" style="opacity:.65">Up/Down or W/S move, Left/Right or A/D turn, Q/E or 4/6 strafe. Space acts on what's ahead, 1 attacks, 3 or F casts, 5 or R changes spell, 0 or C camps, M resizes the minimap, O opens options.</p>
       <canvas id="fp-canvas" width="${VIEW_W}" height="${CANVAS_H}"
         style="width:100%;max-width:360px;image-rendering:pixelated;border:1px solid #4a3c28;display:block;margin:0 auto;background:#000;"></canvas>
+      <div class="hud-line" id="fp-spell"></div>
       <div class="touch-pad">
-        <div></div>
+        <button class="touch-btn small" id="tp-cast" aria-label="Cast spell">Cast</button>
         <button class="touch-btn" id="tp-fwd" aria-label="Forward">\u2191</button>
-        <div></div>
+        <button class="touch-btn small" id="tp-cycle" aria-label="Next spell">Spell</button>
         <button class="touch-btn" id="tp-left" aria-label="Turn left">\u21b6</button>
-        <button class="touch-btn" id="tp-act" aria-label="Act">\u2022</button>
+        <button class="touch-btn" id="tp-act" aria-label="Attack or use">\u2022</button>
         <button class="touch-btn" id="tp-right" aria-label="Turn right">\u21b7</button>
-        <div></div>
+        <button class="touch-btn" id="tp-sleft" aria-label="Strafe left">\u21e0</button>
         <button class="touch-btn" id="tp-back" aria-label="Back">\u2193</button>
-        <div></div>
+        <button class="touch-btn" id="tp-sright" aria-label="Strafe right">\u21e2</button>
       </div>
-      <div class="btn-row"><button class="btn secondary" id="fp-leave">Leave</button><button class="btn secondary" id="view-toggle">Map View</button><button class="btn secondary" id="radar-size">Minimap Size</button><button class="btn secondary" id="fp-options">Options</button></div>
+      <div class="btn-row"><button class="btn secondary" id="fp-leave">Leave</button><button class="btn secondary" id="view-toggle">Map View</button><button class="btn secondary" id="radar-size">Minimap Size</button><button class="btn secondary" id="fp-camp">Camp</button><button class="btn secondary" id="fp-options">Options</button></div>
     </div>
   `;
 
@@ -69,20 +104,8 @@ export async function mountFirstPersonView(container, opts) {
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
-  const [wallsR, wallsI, floor, floorIce, panel, gate, chestImg, ...monsterO] = await Promise.all([
-    loadImage('assets/img/wallsr.png'),
-    loadImage('assets/img/wallsi.png'),
-    loadImage('assets/img/floor3.png'),
-    loadImage('assets/img/floorIce.png'),
-    loadImage('assets/img/panel.png'),
-    loadImage('assets/img/gate.png'),
-    loadImage('assets/img/chestnearclosed.png'),
-    ...MONSTER_O_FILES.map((f) => loadImage('assets/img/' + f)),
-  ]);
-
   let player = getPos();
-  let popup = '';
-  let popupTimer = null;
+  let destroyed = false;
 
   // Flags at view coordinates, which may lie across a level border.
   const cellAt = (x, y) => viewFlags(world, player.level, x, y);
@@ -142,24 +165,30 @@ export async function mountFirstPersonView(container, opts) {
       const dx = side === -1 ? dxRaw : -dxRaw;
       const cell = seeTile(dx, depth);
       if (cell & WALL) {
-        const walls = player.level === CAMP_LEVEL ? wallsR : wallsI;
+        const walls = player.level === CAMP_LEVEL ? art.wallsR : art.wallsI;
         blitWallSlice(stripIndex(wallType, subIdx, side), dstX, walls);
         return;
       }
       if (cell & GATE) {
-        blitWallSlice(stripIndex(wallType, subIdx, side), dstX, gate, 8);
+        blitWallSlice(stripIndex(wallType, subIdx, side), dstX, art.gate, 8);
         return;
       }
     }
   }
 
-  function draw() {
+  function draw(flashes = []) {
+    if (destroyed) return;
     player = getPos();
     container.querySelector('#fp-title').textContent = levelName(player.level);
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, VIEW_W, CANVAS_H);
 
-    const floorImg = player.level === CAMP_LEVEL ? floor : floorIce;
+    if (sim.camp.mode) {
+      drawCamping();
+      return;
+    }
+
+    const floorImg = player.level === CAMP_LEVEL ? art.floor : art.floorIce;
     if (floorImg) {
       for (let i = 0; i < 5; i++) ctx.drawImage(floorImg, i * 36, 0);
     }
@@ -169,27 +198,11 @@ export async function mountFirstPersonView(container, opts) {
     for (let col = 0; col < 5; col++) drawWallColumn(col, col * 18, -1);
     for (let col = 5; col < 10; col++) drawWallColumn(9 - col, col * 18, 1);
 
-    // monster/chest/NPC directly ahead; those past a border are not drawn
-    const [ax, ay] = aheadCoords(0, 1);
-    const there = locate(world.data.geom, player.level, ax, ay);
-    if (there && there.level === player.level) {
-      const monster = monsterAt(world, there);
-      const npc = npcAt(world, there);
-      if (monster) {
-        drawLayeredMonster(ctx, monsterO, monster.typeIdx);
-      } else if (chestAt(world, there)) {
-        if (chestImg) ctx.drawImage(chestImg, (VIEW_W - chestImg.width) / 2, VIEW_H - chestImg.height - 10);
-      } else if (npc) {
-        drawGenericNpc(ctx, monsterO);
-        ctx.fillStyle = '#fff';
-        ctx.font = '10px monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText(npc.name, 20, 30);
-      }
-    }
+    const { sprites } = computeVisibility(world, player, { acrossBorders: true });
+    for (const s of sprites) blitFrame(ctx, art.sprites[s.image], s.frame, s.frames, s.x, s.y);
 
-    if (panel) {
-      ctx.drawImage(panel, 0, VIEW_H);
+    if (art.panel) {
+      ctx.drawImage(art.panel, 0, VIEW_H);
     } else {
       ctx.fillStyle = '#cccccc';
       ctx.fillRect(0, VIEW_H, VIEW_W, PANEL_H);
@@ -198,23 +211,57 @@ export async function mountFirstPersonView(container, opts) {
     drawStatsBars();
     drawRadar();
     drawPopup();
+    flashes.forEach(drawFlash);
+    drawSpellLine();
   }
 
-  function drawPopup() {
-    if (!popup) return;
-    ctx.fillStyle = 'rgba(0,0,0,0.75)';
-    ctx.fillRect(20, 80, VIEW_W - 40, 18);
+  function drawCamping() {
     ctx.fillStyle = '#fff';
-    ctx.font = '10px monospace';
+    ctx.font = 'bold 16px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(popup, VIEW_W / 2, 92);
+    ctx.fillText('CAMPING', VIEW_W / 2, CANVAS_H / 2);
     ctx.textAlign = 'left';
   }
 
-  function showPopup(text) {
-    popup = text;
-    clearTimeout(popupTimer);
-    popupTimer = setTimeout(() => { popup = ''; draw(); }, 2000);
+  function drawFlash(name) {
+    const [frame, x, y, dx, dy] = FLASHES[name];
+    if (!art.icons) return;
+    ctx.drawImage(art.icons, frame * 30, 0, 30, 24,
+      x + Math.floor(Math.random() * dx), y + Math.floor(Math.random() * dy), 30, 24);
+  }
+
+  function drawSpellLine() {
+    const id = readiedSpell(playerStats);
+    const spell = id && sim.spells[id - 1];
+    container.querySelector('#fp-spell').textContent = spell ? `Ready: ${spell.name} (${spell.e} MP)` : '';
+  }
+
+  // Two lines of up to 69 px, as the original wraps them.
+  function wrap(words) {
+    const lines = [''];
+    for (const word of words) {
+      const joined = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
+      if (!lines.at(-1) || ctx.measureText(joined).width <= 69) lines[lines.length - 1] = joined;
+      else lines.push(word);
+    }
+    return lines.slice(0, 2);
+  }
+
+  function drawPopup() {
+    const { lines } = sim.popup;
+    if (!lines) return;
+    ctx.font = '8px sans-serif';
+    const [first, second] = lines;
+    const shown = second ? [first, second] : wrap(first.split(' '));
+    ctx.fillStyle = '#C79967';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(96, 118, 75, 35, 5);
+    else ctx.rect(96, 118, 75, 35);
+    ctx.fill();
+    ctx.fillStyle = '#000';
+    ctx.textBaseline = 'top';
+    shown.forEach((line, i) => ctx.fillText(line, 100, 124 + i * 12, 69));
+    ctx.textBaseline = 'alphabetic';
   }
 
   const DIR_LETTERS = { 1: 'N', 2: 'E', 3: 'S', 4: 'W' };
@@ -284,10 +331,8 @@ export async function mountFirstPersonView(container, opts) {
 
   // Exact pixel spec from canvas.py's _draw_stats_bars: yellow 40x7
   // background rects at y=130/138/146, colored fills inset by 1px, width
-  // scaled to current/max out of a 38px bar. Fatigue is display-only —
-  // there's no drain mechanic yet, so it always shows full.
+  // scaled to current/max out of a 38px bar.
   function drawStatsBars() {
-    if (!playerStats) return;
     ctx.fillStyle = '#ff0';
     ctx.fillRect(5, 130, 40, 7);
     ctx.fillRect(5, 138, 40, 7);
@@ -310,64 +355,47 @@ export async function mountFirstPersonView(container, opts) {
     }
   }
 
-  function tryTurn(delta) {
-    onTurn(delta);
-    draw();
-  }
+  const move = (kind) => () => request({ move: kind });
+  const forward = move('forward');
+  const back = move('back');
+  const left = move('turnLeft');
+  const right = move('turnRight');
+  const strafeLeft = move('strafeLeft');
+  const strafeRight = move('strafeRight');
+  const actions = actionKeys({ request, onOptions });
 
-  function tryMove(forward) {
-    const { facing } = getPos();
-    const dir = forward ? facing : ((facing + 1) % 4) + 1;
-    const { moved, changedLevel } = onStep(dir, !forward);
-    if (!moved) return;
-    if (changedLevel) showPopup(levelName(getPos().level));
-    draw();
-  }
-
-  const keyHandler = (e) => {
-    switch (e.key) {
-      case 'ArrowUp': case 'w': case 'W': tryMove(true); e.preventDefault(); break;
-      case 'ArrowDown': case 's': case 'S': tryMove(false); e.preventDefault(); break;
-      case 'ArrowLeft': case 'a': case 'A': tryTurn(-1); e.preventDefault(); break;
-      case 'ArrowRight': case 'd': case 'D': tryTurn(1); e.preventDefault(); break;
-      case ' ': case 'Enter': onAct(); e.preventDefault(); break;
-      case '*': case 'm': case 'M': cycleRadarSize(); e.preventDefault(); break;
-      case 'Escape': case 'o': case 'O':
-        window.removeEventListener('keydown', keyHandler);
-        if (onOptions) onOptions();
-        e.preventDefault();
-        break;
-    }
-  };
-  window.addEventListener('keydown', keyHandler);
-
-  const touchBindings = [
-    ['tp-fwd', () => tryMove(true)],
-    ['tp-back', () => tryMove(false)],
-    ['tp-left', () => tryTurn(-1)],
-    ['tp-right', () => tryTurn(1)],
-    ['tp-act', () => onAct()],
-  ];
-  touchBindings.forEach(([id, fn]) => {
-    const el = container.querySelector('#' + id);
-    if (el) el.addEventListener('click', fn);
-  });
-
-  container.querySelector('#fp-leave').addEventListener('click', () => {
-    window.removeEventListener('keydown', keyHandler);
-    onLeave && onLeave();
-  });
-  const radarSizeBtn = container.querySelector('#radar-size');
-  if (radarSizeBtn) radarSizeBtn.addEventListener('click', cycleRadarSize);
-  const optionsBtn = container.querySelector('#fp-options');
-  if (optionsBtn) optionsBtn.addEventListener('click', () => {
-    window.removeEventListener('keydown', keyHandler);
-    onOptions && onOptions();
+  const unbind = bindControls(container, {
+    ...actions,
+    arrowup: forward, w: forward, 2: forward,
+    arrowdown: back, s: back, 8: back,
+    arrowleft: left, a: left,
+    arrowright: right, d: right,
+    q: strafeLeft, 4: strafeLeft,
+    e: strafeRight, 6: strafeRight,
+    '*': cycleRadarSize, m: cycleRadarSize,
+  }, {
+    'tp-fwd': forward,
+    'tp-back': back,
+    'tp-left': left,
+    'tp-right': right,
+    'tp-sleft': strafeLeft,
+    'tp-sright': strafeRight,
+    'tp-act': actions[' '],
+    'tp-cast': actions[3],
+    'tp-cycle': actions[5],
+    'fp-leave': () => onLeave && onLeave(),
+    'radar-size': cycleRadarSize,
+    'fp-options': actions.o,
+    'fp-camp': actions[0],
   });
 
   draw();
-  return () => {
-    window.removeEventListener('keydown', keyHandler);
-    clearTimeout(popupTimer);
+  loadArt().then(() => draw());
+  return {
+    draw,
+    destroy() {
+      destroyed = true;
+      unbind();
+    },
   };
 }

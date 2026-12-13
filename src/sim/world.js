@@ -71,7 +71,8 @@ function buildDungeon(id, data) {
   const monsters = generated.monsters.map(({ x, y, typeId }, i) => {
     const { name, stats } = data.monsters[typeId - 1];
     const hp = Math.max(1, stats[14] & 0xFF);
-    return { id: `m${i}`, name, typeIdx: typeId, x, y, hp, maxHp: hp, alive: true };
+    // `type` is the field sim/monsterAI.js reads; `home` is where it was generated.
+    return { id: `m${i}`, name, type: typeId, typeIdx: typeId, x, y, home: { x, y }, hp, maxHp: hp, alive: true };
   });
   const chests = generated.chests.map(({ x, y, itemId, spellId, lock }, i) => (
     { id: `c${i}`, x, y, itemIndex: itemId - 1, spellId, lock, opened: false }
@@ -102,24 +103,47 @@ export function createWorld(data, saved = {}) {
       let level = loaded.get(id);
       if (level) return level;
       level = id === CAMP_LEVEL ? buildCamp() : buildDungeon(id, data);
-      const { dead = [], opened = [] } = saved[id] || {};
+      const { dead = [], opened = [], moved = {}, spawned = [] } = saved[id] || {};
       for (const m of level.monsters) {
         if (dead.includes(m.id)) { m.alive = false; m.hp = 0; }
+        else if (moved[m.id]) [m.x, m.y, m.hp] = moved[m.id];
       }
       for (const c of level.chests) c.opened = opened.includes(c.id);
+      for (const [monsterId, type, x, y, hp] of spawned) {
+        const { name, stats } = data.monsters[type - 1];
+        level.monsters.push({
+          id: monsterId, name, type, typeIdx: type, x, y, home: { x, y },
+          hp, maxHp: Math.max(1, stats[14] & 0xFF), alive: true,
+        });
+      }
       loaded.set(id, level);
       return level;
     },
   };
 }
 
-// Dead monsters and opened chests of every level, visited now or earlier.
+// Camp disturbances and ambushes add monsters the generator does not make.
+const isSpawned = (m) => String(m.id).startsWith('s');
+
+// Dead monsters, opened chests, monsters that walked or were hurt ([x, y, hp])
+// and living spawned ones ([id, type, x, y, hp]), for every level visited now
+// or earlier.
 export function worldChanges(world) {
   const changes = { ...world.saved };
   for (const [id, level] of world.loaded) {
-    const dead = level.monsters.filter((m) => !m.alive).map((m) => m.id);
+    const generated = level.monsters.filter((m) => !isSpawned(m));
+    const dead = generated.filter((m) => !m.alive).map((m) => m.id);
     const opened = level.chests.filter((c) => c.opened).map((c) => c.id);
-    if (dead.length || opened.length) changes[id] = { dead, opened };
+    const moved = Object.fromEntries(generated
+      .filter((m) => m.alive && (m.x !== m.home.x || m.y !== m.home.y || m.hp !== m.maxHp))
+      .map((m) => [m.id, [m.x, m.y, m.hp]]));
+    const hasMoved = Object.keys(moved).length > 0;
+    const spawned = level.monsters.filter((m) => isSpawned(m) && m.alive)
+      .map((m) => [m.id, m.type, m.x, m.y, m.hp]);
+    if (dead.length || opened.length || hasMoved || spawned.length) {
+      changes[id] = hasMoved ? { dead, opened, moved } : { dead, opened };
+      if (spawned.length) changes[id].spawned = spawned;
+    } else delete changes[id];
   }
   return changes;
 }

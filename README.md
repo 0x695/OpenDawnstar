@@ -34,19 +34,19 @@ OpenDawnstar is an open-source reimplementation of **The Elder Scrolls Travels: 
 |:---:|---|---|
 | ✅ | Characters | all seven classes |
 | ✅ | Dungeons | the original's generator, in first person |
-| ✅ | Combat | the original's formula |
+| ✅ | Combat | real time, the original's formula |
 | ✅ | Saving | saves as you move |
 | 🟡 | Shops | you can't sell yet |
 | 🟡 | Spells | 5 of 25 |
 | 🟡 | Traitor mystery | simplified, with new clue text |
-| 🟡 | World layout | champions and dungeon links differ from the original |
+| ✅ | World layout | the original's 36 linked dungeons |
 | ⬜ | Final boss and ending | |
 | ⬜ | Phone layout | |
 | ⬜ | Windows download | |
 
 ## Controls
 
-**Move** arrows or WASD · **Act** Space or Enter · **Minimap** M · **Options** Esc
+**Move** arrows or WASD · **Strafe** Q/E · **Act** Space or Enter · **Attack** 1 · **Cast** F · **Next spell** R · **Camp** C · **Minimap** M · **Options** Esc
 
 On touch devices, use the on-screen buttons.
 
