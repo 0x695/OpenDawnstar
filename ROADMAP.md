@@ -77,10 +77,12 @@ The original runs on a 4 ticks per second clock; ours is turn-based.
 
 ### 1.6 Look and feel
 
-- [ ] Bottom-panel action icons that change with what's ahead
-- [ ] Message popups in the view
-- [ ] Menus, intro, splash and death screens matching the original
-- [ ] Compare screen by screen with original screenshots
+- [x] Bottom-panel action icons that change with what's ahead
+- [x] Message popups in the view
+- [x] Menus, intro, splash and death screens matching the original
+- [ ] Compare screen by screen with original screenshots (only the in-game
+      view has screenshots so far; menus, intro, splash and death were matched
+      against the original's drawing code)
 
 ### 1.7 Original vs. added
 

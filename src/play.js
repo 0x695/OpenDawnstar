@@ -14,7 +14,8 @@ import { mountDungeonView } from './dungeonView.js';
 import { mountFirstPersonView } from './firstPersonView.js';
 import { sfx } from './audio.js';
 import { loadMonsterData, loadItemData, loadSpellData, loadGeomData, loadDropData } from './data.js';
-import { render, app, session } from './session.js';
+import { app, session } from './session.js';
+import { showMenu } from './screens/ui.js';
 import { showMainMenu } from './screens/menus.js';
 import { showOptionsMenu } from './screens/options.js';
 import { showDeath, showEnding } from './screens/encounters.js';
@@ -206,12 +207,11 @@ export function leaveView({ npc, death, ending, levelUp }) {
 }
 
 // Shows the dungeon view and runs the game clock until another screen opens.
-// first: requests for the first tick (the Options menu's Camp entry).
-export function mountDungeon(first = {}) {
+export function mountDungeon() {
   closeView();
   session.screenSerial++;
   const sim = currentSim();
-  let requests = { ...first };
+  let requests = {};
 
   const mountFn = session.viewMode === 'fp' ? mountFirstPersonView : mountDungeonView;
   const view = mountFn(app, {
@@ -247,24 +247,18 @@ export function mountDungeon(first = {}) {
   persistProgress();
 }
 
-export function showDungeonSelect() {
+export function showDungeonSelect(back) {
   const levels = Array.from({ length: LAST_LEVEL - 1 }, (_, i) => i + 2);
-  const buttons = levels
-    .map((n) => `<button class="btn secondary" data-dungeon="${n}" title="${levelName(n)}" style="padding:8px">${n}</button>`)
-    .join('');
-  render(`
-    <h1>Choose a Dungeon</h1>
-    <p class="sub" style="opacity:.65">A free-roam shortcut to any dungeon, if you want to skip the walk from camp.</p>
-    <div class="btn-row"><button class="btn" id="random">Random Dungeon</button></div>
-    <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:14px 0">${buttons}</div>
-    <div class="btn-row"><button class="btn secondary" id="back">Back to Camp</button></div>
-  `);
-  document.getElementById('back').addEventListener('click', () => enterCamp());
-  document.getElementById('random').addEventListener('click', () => {
-    enterLevel(levels[Math.floor(Math.random() * levels.length)]);
-  });
-  document.querySelectorAll('[data-dungeon]').forEach((btn) => {
-    btn.addEventListener('click', () => enterLevel(Number(btn.dataset.dungeon)));
+  const random = () => enterLevel(levels[Math.floor(Math.random() * levels.length)]);
+  showMenu({
+    title: 'Choose a Dungeon',
+    prompt: 'A free-roam shortcut, not part of the original.',
+    back,
+    backLabel: 'Back',
+    entries: [
+      { label: 'Random Dungeon', onSelect: random },
+      ...levels.map((n) => ({ label: `${n}. ${levelName(n)}`, onSelect: () => enterLevel(n) })),
+    ],
   });
 }
 

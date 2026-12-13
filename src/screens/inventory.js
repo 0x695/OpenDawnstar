@@ -4,7 +4,7 @@ import { session } from '../session.js';
 import { loadRun, persistProgress, leaveView, mountDungeon, rollDie } from '../play.js';
 import { sfx } from '../audio.js';
 import {
-  ITEM, MAX_SLOTS, dropItem, equipItem, itemDetail, itemList, itemName, learnSpell, unequipItem,
+  ITEM, dropItem, equipItem, itemDetail, itemList, itemName, learnSpell, unequipItem,
 } from '../sim/inventory.js';
 import { AILMENT_NAMES } from '../sim/effects.js';
 import { useInventoryItem } from '../sim/step.js';
@@ -17,9 +17,8 @@ export async function showInventory(backTo, selected = 0, note = '') {
   const { player } = session;
   showMenu({
     title: 'Inventory',
-    html: `<p>Your gold: ${player.gold}</p>
-      <p>${player.inventory.length} of ${MAX_SLOTS} slots used.</p>
-      ${note ? `<p role="status"><strong>${escapeHtml(note)}</strong></p>` : ''}`,
+    prompt: `Your gold: ${player.gold}`,
+    html: note ? `<p class="og-footer" role="status">${escapeHtml(note)}</p>` : '',
     back: backTo,
     selected,
     entries: itemList(player, items).map(({ slot, label }) => ({
@@ -36,10 +35,9 @@ async function showItem(backTo, slot) {
     showInventory(backTo);
     return;
   }
-  const [name, ...lines] = detail.lines;
   showMenu({
-    title: name,
-    html: `${lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}${detail.equipped ? '<p>Equipped.</p>' : ''}`,
+    title: 'Item',
+    prompt: [...detail.lines, ...(detail.equipped ? ['Equipped.'] : [])].join('\n'),
     back: () => showInventory(backTo, slot),
     entries: detail.actions.map((action) => ({
       label: ACTION_LABELS[action],

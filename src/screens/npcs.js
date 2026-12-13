@@ -12,10 +12,9 @@ import {
   warpDestinations, warpToChampion, warpToLastLocation,
 } from '../sim/quest.js';
 import { SHOP_MESSAGES, buy, sell, sellList, shopStock } from '../sim/shop.js';
-import { escapeHtml, showMenu, showPopup } from './ui.js';
+import { showMenu, showPopup } from './ui.js';
 
 const leave = () => mountDungeon();
-const speech = (text) => `<p><em>"${escapeHtml(text)}"</em></p>`;
 
 export async function showShop(npc) {
   const [items, npcStrings] = await Promise.all([loadItemData(), loadNpcStrings()]);
@@ -26,10 +25,9 @@ export async function showShop(npc) {
   function menu(selected = 0) {
     showMenu({
       title: npc.name,
-      html: `${speech(lines[0] || '')}<p>${gold()}</p>`,
+      prompt: gold(),
       selected,
       back: leave,
-      backLabel: 'Cancel',
       entries: [{ label: 'Buy', onSelect: () => buyList() }, { label: 'Sell', onSelect: () => sellMenu() }],
     });
   }
@@ -94,7 +92,9 @@ export async function showShop(npc) {
     });
   }
 
-  menu();
+  // The greeting comes first, then the menu.
+  if (lines[0]) showPopup(npc.name, lines[0], () => menu());
+  else menu();
 }
 
 export async function showEustacia(npc) {
@@ -114,7 +114,7 @@ export async function showEustacia(npc) {
         tell(eustaciaRecover(player, strings), 3);
       }],
     ].map(([label, onSelect]) => ({ label, onSelect }));
-    showMenu({ title: npc.name, prompt: 'Welcome', entries, selected, back: leave, backLabel: 'Cancel' });
+    showMenu({ title: npc.name, prompt: 'Welcome', entries, selected, back: leave });
   }
 
   // Saves what the action changed; OK returns to her menu.
@@ -128,7 +128,6 @@ export async function showEustacia(npc) {
       title: npc.name,
       prompt: 'Warp where?',
       back: () => menu(2),
-      backLabel: 'Cancel',
       entries: warpDestinations(quest).map(({ id, label }) => ({
         label,
         onSelect: () => {
@@ -177,7 +176,6 @@ export async function showChampion(npc) {
       entries,
       selected,
       back: leave,
-      backLabel: 'Cancel',
     });
   }
 
@@ -189,7 +187,7 @@ export async function showChampion(npc) {
 
   // A "... What?" list; Cancel goes back.
   const choose = (prompt, entries, back) => (
-    showMenu({ title: npc.name, prompt, entries, back, backLabel: 'Cancel' })
+    showMenu({ title: npc.name, prompt, entries, back })
   );
 
   function persuade(action, selected) {

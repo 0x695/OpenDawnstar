@@ -1,17 +1,14 @@
-import { getFlag, migrateSaves } from './save.js';
+import { migrateSaves } from './save.js';
 import { loadCharData } from './data.js';
 import { loadMutePref } from './audio.js';
-import { showWelcome, showMainMenu } from './screens/menus.js';
+import { showMainMenu } from './screens/menus.js';
+import { showSplash } from './screens/splash.js';
 
 async function boot() {
   const { classStats } = await loadCharData();
   migrateSaves({ classStats });
   loadMutePref();
-  if (!getFlag('welcomed')) {
-    showWelcome();
-  } else {
-    showMainMenu();
-  }
+  await showSplash(showMainMenu);
 }
 
 boot();

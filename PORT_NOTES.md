@@ -32,8 +32,8 @@ Also ported `java.util.Random`'s exact LCG algorithm to
 `dungeonIndex * 8000`, so this is required for the procedural dungeons to
 come out the same as the original.
 
-Help screen is now fully wired and real (`showHelpStub`/`showHelpSection`
-in `main.js`) — 12 real sections pulled straight from the game's own text.
+Help screen is now fully wired and real (`showHelp` in
+`src/screens/menus.js`) — 12 real sections pulled straight from the game's own text.
 
 ## Done (Stage 3) — walkable dungeon, with an honest caveat
 - `src/dungeonGen.js`: procedural room + corridor generator, seeded

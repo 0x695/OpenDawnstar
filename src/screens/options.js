@@ -1,6 +1,5 @@
-// The in-game Options menu, in the original's look: black header, copper body,
-// bold yellow entries. The screens it leads to are in character.js and
-// inventory.js.
+// The in-game Options menu, with the original's entries in its order. The
+// screens it leads to are in character.js and inventory.js.
 import { loadSaveSlot, writeSaveSlot, restoreSaveSlot } from '../save.js';
 import { sfx } from '../audio.js';
 import { loadNpcStrings } from '../data.js';
@@ -10,14 +9,14 @@ import {
 } from '../play.js';
 import { CLUE_LOG_ENTRIES, canReveal, clueLog, revealScreens, revealTraitor } from '../sim/quest.js';
 import { levelName } from '../sim/world.js';
-import { showMainMenu, showHelpStub } from './menus.js';
+import { showMainMenu, showHelp } from './menus.js';
 import { showStats, showSkills, showSpellsList } from './character.js';
 import { showInventory } from './inventory.js';
-import { showMenu, showPopup } from './ui.js';
+import { showMenu, showPopup, showProgress } from './ui.js';
 
 export function showOptionsMenu(selected = 0) {
   const labels = [
-    'Stats', 'Inventory', 'Clue Log', 'Skills', 'Spells', 'Camp',
+    'Stats', 'Inventory', 'Clue Log', 'Skills', 'Spells',
     'Save Game', 'Load Game', 'Help', 'Reveal Traitor', 'Quit Game',
   ];
   // Coming back from an entry keeps it selected.
@@ -28,10 +27,9 @@ export function showOptionsMenu(selected = 0) {
     'Clue Log': () => showClueLog(from('Clue Log')),
     Skills: () => showSkills(from('Skills')),
     Spells: () => showSpellsList(from('Spells')),
-    Camp: () => mountDungeon({ camp: true }),
     'Save Game': () => saveGameAction(from('Save Game')),
     'Load Game': () => loadGameAction(from('Load Game')),
-    Help: () => showHelpStub(from('Help')),
+    Help: () => showHelp(from('Help')),
     'Reveal Traitor': () => showReveal(from('Reveal Traitor')),
     'Quit Game': () => quitGameAction(from('Quit Game')),
   };
@@ -40,7 +38,9 @@ export function showOptionsMenu(selected = 0) {
   const entries = labels.map((label) => ({
     label, onSelect: actions[label], disabled: used && label === 'Reveal Traitor',
   }));
-  showMenu({ title: 'Options', entries, selected, back: () => mountDungeon() });
+  showMenu({
+    title: 'Options', kind: 'menu', entries, selected, back: () => mountDungeon(), backLabel: 'Back',
+  });
 }
 
 export async function showClueLog(backTo, selected = 0) {
@@ -54,11 +54,7 @@ export async function showClueLog(backTo, selected = 0) {
       onSelect: () => {
         const { title, text } = clueLog(ensureQuest(), i, strings);
         showMenu({
-          title,
-          prompt: text,
-          back: backTo,
-          backLabel: 'Cancel',
-          entries: [{ label: 'OK', onSelect: () => showClueLog(backTo, i) }],
+          title, prompt: text, kind: 'message', back: backTo, ok: () => showClueLog(backTo, i),
         });
       },
     })),
@@ -86,7 +82,6 @@ export async function showReveal(backTo) {
     title: screens.title,
     prompt: screens.whom,
     back: backTo,
-    backLabel: 'Cancel',
     entries: screens.names.map((label, i) => ({ label, onSelect: () => accuse(i) })),
   });
 
@@ -99,46 +94,49 @@ export async function showReveal(backTo) {
   }));
 }
 
-export function saveGameAction(backTo) {
+// Saving goes back to the game, as the original does.
+export async function saveGameAction() {
   persistProgress();
   writeSaveSlot();
   sfx.gold();
-  showPopup('Save Game', 'Game saved.', backTo);
+  if (await showProgress('Saving Game')) mountDungeon();
 }
 
+// The original loads at once; asking first is this port's doing.
 export function loadGameAction(backTo) {
   const slot = loadSaveSlot();
-  const where = slot && slot.progress ? ` in ${levelName(slot.progress.level)}` : '';
+  if (!slot) {
+    showPopup('Unavailable', 'No saved game found.', backTo);
+    return;
+  }
+  const where = slot.progress ? ` in ${levelName(slot.progress.level)}` : '';
   showMenu({
     title: 'Load Game',
-    prompt: slot
-      ? `Load ${slot.character.name}${where}? Anything since that save will be lost.`
-      : 'No saved game found.',
+    prompt: `Load ${slot.character.name}${where}? Anything since that save will be lost.`,
     back: backTo,
-    entries: slot ? [{
+    entries: [{
       label: 'Load',
-      onSelect: () => {
+      onSelect: async () => {
         sfx.door();
         if (!restoreSaveSlot()) return;
         resetRun();
-        resumeGame();
+        if (await showProgress('Loading Game')) resumeGame();
       },
-    }] : [],
+    }],
   });
 }
 
 export function quitGameAction(backTo) {
   showMenu({
-    title: 'Quit Game',
-    prompt: 'Return to the main menu? Your progress is already saved.',
-    back: backTo,
+    title: 'Quit?',
+    prompt: 'Are you sure?',
     entries: [{
-      label: 'Quit',
+      label: 'Yes',
       onSelect: () => {
         persistProgress();
         resetRun();
         showMainMenu();
       },
-    }],
+    }, { label: 'No', onSelect: backTo }],
   });
 }

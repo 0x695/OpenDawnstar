@@ -23,14 +23,22 @@ import { readiedSpell } from './sim/step.js';
 import { computeVisibility } from './sim/visibility.js';
 import { effectiveFatigue, effectiveHp, effectiveMagicka, isBlind, isThirsting } from './sim/effects.js';
 import {
-  CAMP_LEVEL, WALL, MONSTER, BAG, PORTAL, CHEST, NPC, GATE, levelName, viewFlags,
+  CAMP_LEVEL, WALL, MONSTER, BAG, PORTAL, CHEST, NPC, GATE, levelName, lookAhead, viewFlags,
 } from './sim/world.js';
 
-const VIEW_W = 180;   // 10 columns x 18px
-const VIEW_H = 176;   // matches wallsr.png/wallsi.png height
-const PANEL_H = 52;   // matches panel.png height
-const CANVAS_H = VIEW_H + PANEL_H;
-const CEILING_H = 56; // how far down the floor art's ceiling and horizon reach
+// The original's screen. The panel lies over the bottom of the view.
+const SCREEN_W = 176;
+const SCREEN_H = 208;
+const PANEL_Y = 156;
+// Canvas pixels per screen pixel, so popup text stays readable when enlarged.
+const SCALE = 2;
+
+// Command icons: frames of icons.png.
+const ICON_NAMES = ['Attack', 'Cast spell', 'Next spell', 'Options', 'Use', 'Camp'];
+const ICON_KEYS = ['1', '3', '5', '7', '9', '0'];
+const ICON_X = [13, 53, 93, 133];
+// The four icons by what is ahead: nothing, a monster, a chest or a person.
+const PANELS = [[1, 2, 3, 5], [0, 1, 2, 3], [1, 2, 3, 4]];
 
 function loadImage(src) {
   return new Promise((resolve) => {
@@ -50,7 +58,7 @@ const OBJECT_FILES = [
 // sprites: by the file name sim/visibility.js asks for.
 const art = { sprites: {} };
 let artLoading = null;
-function loadArt() {
+export function loadArt() {
   artLoading ??= Promise.all([
     ...['wallsR:wallsr', 'wallsI:wallsi', 'floor:floor3', 'floorIce:floorIce', 'panel:panel',
       'gate:gate', 'icons:icons'].map(async (entry) => {
@@ -84,8 +92,11 @@ export function mountFirstPersonView(container, opts) {
     <div class="screen">
       <h1 id="fp-title"></h1>
       <p class="sub" style="opacity:.65">Up/Down or W/S move, Left/Right or A/D turn, Q/E or 4/6 strafe. Space acts on what's ahead, 1 attacks, 3 or F casts, 5 or R changes spell, 0 or C camps, M resizes the minimap, O opens options.</p>
-      <canvas id="fp-canvas" width="${VIEW_W}" height="${CANVAS_H}"
-        style="width:100%;max-width:360px;image-rendering:pixelated;border:1px solid #4a3c28;display:block;margin:0 auto;background:#000;"></canvas>
+      <div class="fp-screen">
+        <canvas id="fp-canvas" width="${SCREEN_W * SCALE}" height="${SCREEN_H * SCALE}"></canvas>
+        ${ICON_X.map((x, i) => `<button class="fp-icon" id="fp-icon-${i}" tabindex="-1"
+          style="left:${((x - 5) / SCREEN_W) * 100}%"></button>`).join('')}
+      </div>
       <div class="hud-line" id="fp-spell"></div>
       <div class="touch-pad">
         <button class="touch-btn small" id="tp-cast" aria-label="Cast spell">Cast</button>
@@ -104,7 +115,10 @@ export function mountFirstPersonView(container, opts) {
 
   const canvas = container.querySelector('#fp-canvas');
   const ctx = canvas.getContext('2d');
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   ctx.imageSmoothingEnabled = false;
+  const iconButtons = ICON_X.map((_, i) => container.querySelector(`#fp-icon-${i}`));
+  let panel = PANELS[0]; // the icons shown now
 
   let player = getPos();
   let destroyed = false;
@@ -156,7 +170,7 @@ export function mountFirstPersonView(container, opts) {
     if (!img) return;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(dstX, 0, 18, VIEW_H);
+    ctx.rect(dstX, 0, 18, SCREEN_H);
     ctx.clip();
     ctx.drawImage(img, dstX - srcOff + extra, dstY);
     ctx.restore();
@@ -183,8 +197,9 @@ export function mountFirstPersonView(container, opts) {
     player = getPos();
     container.querySelector('#fp-title').textContent = levelName(player.level);
     ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, VIEW_W, CANVAS_H);
+    ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
 
+    for (const button of iconButtons) button.hidden = Boolean(sim.camp.mode);
     if (sim.camp.mode) {
       drawCamping();
       return;
@@ -198,18 +213,39 @@ export function mountFirstPersonView(container, opts) {
     const { sprites } = computeVisibility(world, player, { bags, acrossBorders: true });
     for (const s of sprites) blitFrame(ctx, art.sprites[s.image], s.frame, s.frames, s.x, s.y);
 
-    if (art.panel) {
-      ctx.drawImage(art.panel, 0, VIEW_H);
-    } else {
-      ctx.fillStyle = '#cccccc';
-      ctx.fillRect(0, VIEW_H, VIEW_W, PANEL_H);
-    }
-
     drawStatsBars();
-    if (!blind) drawRadar();
+    drawPanel();
     drawPopup();
     flashes.forEach(drawFlash);
+    if (!blind) drawRadar();
     drawSpellLine();
+  }
+
+  function drawIcon(frame, x, y) {
+    if (art.icons) ctx.drawImage(art.icons, frame * 30, 0, 30, 24, x, y, 30, 24);
+  }
+
+  // The bottom panel: four commands that change with what is straight ahead,
+  // each with its key.
+  function drawPanel() {
+    if (art.panel) ctx.drawImage(art.panel, 0, PANEL_Y);
+    const { monster, chest, npc } = lookAhead(world, player);
+    panel = PANELS[monster ? 1 : chest || npc ? 2 : 0];
+    ctx.font = '11px sans-serif';
+    ctx.textBaseline = 'top';
+    panel.forEach((icon, i) => {
+      drawIcon(icon, ICON_X[i], 164);
+      ctx.fillStyle = '#000';
+      ctx.fillText(ICON_KEYS[icon], ICON_X[i] + 13, 191);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(ICON_KEYS[icon], ICON_X[i] + 12, 190);
+      const label = `${ICON_NAMES[icon]} (${ICON_KEYS[icon]})`;
+      if (iconButtons[i].getAttribute('aria-label') !== label) {
+        iconButtons[i].setAttribute('aria-label', label);
+        iconButtons[i].title = label;
+      }
+    });
+    ctx.textBaseline = 'alphabetic';
   }
 
   function drawScenery() {
@@ -217,10 +253,10 @@ export function mountFirstPersonView(container, opts) {
     if (floorImg) {
       for (let i = 0; i < 5; i++) ctx.drawImage(floorImg, i * 36, 0);
     }
-    // Troll Thirst turns the ceiling red.
+    // Troll Thirst turns everything behind the walls red.
     if (isThirsting(playerStats)) {
-      ctx.fillStyle = '#a00';
-      ctx.fillRect(0, 0, VIEW_W, CEILING_H);
+      ctx.fillStyle = '#a00000';
+      ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
     }
 
     wallAq = false;
@@ -231,17 +267,15 @@ export function mountFirstPersonView(container, opts) {
 
   function drawCamping() {
     ctx.fillStyle = '#fff';
-    ctx.font = 'bold 16px sans-serif';
+    ctx.font = 'italic 16px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('CAMPING', VIEW_W / 2, CANVAS_H / 2);
+    ctx.fillText('CAMPING', SCREEN_W / 2, SCREEN_H / 2 - 3);
     ctx.textAlign = 'left';
   }
 
   function drawFlash(name) {
     const [frame, x, y, dx, dy] = FLASHES[name];
-    if (!art.icons) return;
-    ctx.drawImage(art.icons, frame * 30, 0, 30, 24,
-      x + Math.floor(Math.random() * dx), y + Math.floor(Math.random() * dy), 30, 24);
+    drawIcon(frame, x + Math.floor(Math.random() * dx), y + Math.floor(Math.random() * dy));
   }
 
   function drawSpellLine() {
@@ -264,17 +298,17 @@ export function mountFirstPersonView(container, opts) {
   function drawPopup() {
     const { lines } = sim.popup;
     if (!lines) return;
-    ctx.font = '8px sans-serif';
+    ctx.font = '12px sans-serif';
     const [first, second] = lines;
     const shown = second ? [first, second] : wrap(first.split(' '));
     ctx.fillStyle = '#C79967';
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(96, 118, 75, 35, 5);
+    if (ctx.roundRect) ctx.roundRect(96, 118, 75, 35, 2.5);
     else ctx.rect(96, 118, 75, 35);
     ctx.fill();
     ctx.fillStyle = '#000';
     ctx.textBaseline = 'top';
-    shown.forEach((line, i) => ctx.fillText(line, 100, 124 + i * 12, 69));
+    shown.forEach((line, i) => ctx.fillText(line, 100, 122 + i * 12, 69));
     ctx.textBaseline = 'alphabetic';
   }
 
@@ -312,10 +346,10 @@ export function mountFirstPersonView(container, opts) {
     const total = PAD + SIZE * CELL;
 
     ctx.fillStyle = '#fff';
-    ctx.font = '8px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(DIR_LETTERS[player.facing] || 'N', ox + total / 2, oy - 4);
-    ctx.textAlign = 'left'; // reset for any other text drawn elsewhere this frame
+    ctx.font = '11px sans-serif';
+    ctx.textBaseline = 'top';
+    ctx.fillText(DIR_LETTERS[player.facing] || 'N', 16, 9);
+    ctx.textBaseline = 'alphabetic';
 
     ctx.fillStyle = '#000';
     ctx.fillRect(ox, oy, total + 1, total + 1);
@@ -334,7 +368,7 @@ export function mountFirstPersonView(container, opts) {
           if (cell & WALL) ctx.fillStyle = '#000';
           else if (cell & MONSTER) ctx.fillStyle = '#f00';
           else if (cell & (CHEST | BAG)) ctx.fillStyle = '#00f';
-          else if (cell & NPC) ctx.fillStyle = '#0ff';
+          else if (cell & NPC) ctx.fillStyle = '#00f';
           else if (cell & PORTAL) ctx.fillStyle = '#c0f';
           else ctx.fillStyle = '#fff'; // open floor
         }
@@ -371,6 +405,12 @@ export function mountFirstPersonView(container, opts) {
   const strafeRight = move('strafeRight');
   const actions = actionKeys({ request, onOptions });
 
+  // Tapping an icon on the panel does what it shows.
+  const iconActions = [actions[1], actions[3], actions[5], actions[7], actions[9], actions[0]];
+  const iconTaps = Object.fromEntries(
+    ICON_X.map((_, i) => [`fp-icon-${i}`, () => iconActions[panel[i]]()]),
+  );
+
   const unbind = bindControls(container, {
     ...actions,
     arrowup: forward, w: forward, 2: forward,
@@ -381,6 +421,7 @@ export function mountFirstPersonView(container, opts) {
     e: strafeRight, 6: strafeRight,
     '*': cycleRadarSize, m: cycleRadarSize,
   }, {
+    ...iconTaps,
     'tp-fwd': forward,
     'tp-back': back,
     'tp-left': left,

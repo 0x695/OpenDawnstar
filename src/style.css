@@ -30,49 +30,6 @@ body {
   line-height: 1.4;
   font-size: .95em;
 }
-.menu-list {
-  list-style: none;
-  padding: 0;
-  margin: 20px 0;
-}
-.menu-list li button {
-  width: 100%;
-  text-align: left;
-  padding: 12px 14px;
-  margin-bottom: 8px;
-  background: #241d16;
-  color: #e9dfc9;
-  border: 1px solid #4a3c28;
-  border-radius: 3px;
-  font-size: 1em;
-  font-family: inherit;
-  cursor: pointer;
-}
-.menu-list li button:hover,
-.menu-list li button:focus {
-  background: #35291b;
-  border-color: #cbaa5c;
-  outline: none;
-}
-.field {
-  margin: 18px 0;
-}
-.field input[type="text"] {
-  width: 100%;
-  padding: 10px;
-  font-size: 1.1em;
-  background: #0f0c09;
-  border: 1px solid #4a3c28;
-  color: #e9dfc9;
-  border-radius: 3px;
-  font-family: inherit;
-}
-.error {
-  color: #c0524a;
-  font-size: .9em;
-  min-height: 1.2em;
-  margin-top: 6px;
-}
 .btn-row {
   display: flex;
   gap: 10px;
@@ -90,43 +47,30 @@ body {
 }
 .btn:hover { background: #4a3c28; }
 .btn.secondary { border-color: #4a3c28; background: #241d16; }
+/* The first-person view: the original's 176x208 screen, with tap areas over the
+   four icons of its bottom panel. */
+.fp-screen { position: relative; width: 100%; max-width: 352px; margin: 0 auto; }
+.fp-screen canvas { display: block; width: 100%; image-rendering: pixelated; background: #000; }
+.fp-icon {
+  position: absolute;
+  bottom: 0;
+  width: 22.7%; /* 40 of 176 */
+  height: 25%;  /* 52 of 208 */
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.fp-icon:active { background: rgba(255, 255, 255, 0.2); }
 /* Phones: let the button rows wrap instead of pushing the page wider than the screen. */
 @media (max-width: 560px) {
   .btn-row { flex-wrap: wrap; }
   canvas { max-width: 100%; }
   /* In the dungeon view, keep the movement pad on the first screenful. */
   .screen:has(.touch-pad) > p.sub { display: none; }
+  .fp-screen { max-width: min(352px, 42vh); }
   .screen:has(.touch-pad) > canvas { max-height: 50vh; width: auto !important; }
-}
-.class-card {
-  border: 1px solid #4a3c28;
-  border-radius: 3px;
-  padding: 12px 14px;
-  margin-bottom: 8px;
-  background: #241d16;
-  cursor: pointer;
-}
-/* Selectable cards are real buttons: same look, but block-level, left-aligned text. */
-button.class-card {
-  display: block;
-  width: 100%;
-  margin-left: 0;
-  margin-right: 0;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-}
-button.class-card:focus-visible { outline: 2px solid #b5ecf6; outline-offset: 2px; }
-.class-card.selected { border-color: #cbaa5c; background: #35291b; }
-.class-card h3, .class-card .card-title { margin: 0 0 4px; color: #cbaa5c; font-size: 1.05em; }
-.class-card .card-title { display: block; font-weight: bold; }
-.class-card .stats { font-size: .8em; opacity: .75; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
-.stub-note {
-  margin-top: 30px;
-  padding: 12px;
-  border: 1px dashed #4a3c28;
-  font-size: .85em;
-  opacity: .7;
 }
 .touch-pad {
   display: grid;
@@ -159,115 +103,150 @@ button.class-card:focus-visible { outline: 2px solid #b5ecf6; outline-offset: 2p
   .touch-pad { opacity: .55; }
   .touch-pad:hover { opacity: 1; }
 }
-.icon-btn {
-  background: none;
-  border: none;
-  color: #cbaa5c;
-  font-size: 1.2em;
-  cursor: pointer;
-  padding: 4px 8px;
-}
-
-/* In-game Options menu — styled to match the original's actual UI
-   (screenshot reference): black header bar, copper/orange body, bold
-   yellow items, gray selected-row highlight, black footer with
-   Back/Select labels. */
-.og-menu {
+/* The original's other screens: a 176x208 phone screen, scaled to fit. --u is
+   one of its pixels. Colours and positions follow its drawing code. */
+.og-screen {
   position: fixed;
   inset: 0;
   z-index: 500;
   display: flex;
-  flex-direction: column;
-  background: #b5732e;
-  font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
-}
-.og-menu-header {
-  background: #000;
-  color: #fff;
-  font-weight: 800;
-  font-size: 1.4em;
-  text-align: center;
-  padding: 14px 0;
-  letter-spacing: .5px;
-}
-.og-menu-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-  padding: 6px 0;
-}
-.og-menu-item {
-  display: block;
-  width: 100%;
-  text-align: left;
-  background: none;
-  border: none;
-  color: #f2d020;
-  font-weight: 800;
-  font-size: 1.25em;
-  font-family: inherit;
-  padding: 10px 18px;
-  cursor: pointer;
-}
-.og-menu-item:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
-.og-menu-item.selected {
-  background: #6e6e6e;
-  color: #fff;
-}
-.og-menu-item:disabled {
-  color: #8a6a3a;
-  cursor: default;
-}
-.og-menu-footer {
-  background: #fff;
-  color: #000;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 20px;
-  font-weight: 800;
-  font-size: 1.3em;
-}
-.og-menu-footer button {
-  background: none;
-  border: none;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  padding: 0;
-}
-.og-content {
-  padding: 16px 18px;
-  color: #2a1c0d;
-}
-.og-content p { margin: 0 0 8px; }
-.og-content h2 {
-  color: #fff;
-  margin-bottom: 10px;
-}
-.og-stat-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  text-align: right;
-  padding: 4px 0;
-  border-bottom: 1px solid rgba(0,0,0,0.15);
-  font-weight: 600;
-}
-/* The original's strings are split into lines. */
-.og-content p.og-prompt { white-space: pre-line; }
-.death-screen {
-  position: fixed;
-  inset: 0;
-  z-index: 500;
-  display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  background: #000;
+}
+.og-phone {
+  --u: min(100vw / 176, 100vh / 208, 2.6px);
+  position: relative;
+  width: calc(176 * var(--u));
+  height: calc(208 * var(--u));
+  overflow: hidden;
+  background: #264d82;
+  color: #ff0;
+  font: bold calc(11 * var(--u)) / 1.25 'Trebuchet MS', 'Segoe UI', sans-serif;
+}
+@supports (height: 100dvh) {
+  .og-phone { --u: min(100vw / 176, 100dvh / 208, 2.6px); }
+}
+.og-phone p { margin: 0; }
+.og-phone button { font: inherit; border: none; background: none; cursor: pointer; }
+.og-title {
+  height: calc(14 * var(--u));
+  line-height: calc(14 * var(--u));
+  overflow: hidden;
+  white-space: nowrap;
   background: #000;
   color: #fff;
   text-align: center;
 }
-.screen .death-screen h1 { color: #fff; border: none; }
+.og-body {
+  position: absolute;
+  top: calc(20 * var(--u));
+  right: 0;
+  bottom: calc(22 * var(--u));
+  left: 0;
+  overflow-y: auto;
+  overflow-wrap: break-word;
+  scrollbar-width: none;
+  outline: none;
+  --margin: 10;
+}
+.og-menu { --margin: 15; }
+.og-message { --margin: 5; }
+.og-prompt, .og-footer {
+  display: block;
+  padding: 0 calc(var(--margin) * var(--u));
+  white-space: pre-line;
+}
+.og-footer { color: #fff; }
+.og-entries { padding-top: calc(5 * var(--u)); }
+.og-menu .og-entries { padding-top: 0; }
+.og-phone .og-item {
+  display: block;
+  width: calc(100% - (2 * var(--margin) - 20) * var(--u));
+  margin: 0 auto calc(var(--u));
+  padding: var(--u) calc(10 * var(--u));
+  color: #ff0;
+  text-align: left;
+}
+.og-phone .og-item.selected { background: #666; }
+.og-phone .og-item:disabled { color: #8a8a5a; cursor: default; }
+.og-phone button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.og-soft {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  height: calc(18 * var(--u));
+  background: #fff;
+}
+.og-soft button { height: 100%; padding: 0 calc(10 * var(--u)); color: #000; }
+.og-soft #og-ok { margin-left: auto; }
+.og-phone .og-soft button:focus-visible { outline-color: #264d82; }
+/* Scroll arrows. */
+.og-more i {
+  position: absolute;
+  bottom: calc(19 * var(--u));
+  visibility: hidden;
+  border: calc(4 * var(--u)) solid transparent;
+}
+.og-more i.on { visibility: visible; }
+.og-more .og-up { left: calc(150 * var(--u)); border-bottom-color: #000; border-top-width: 0; }
+.og-more .og-down { left: calc(162 * var(--u)); border-top-color: #000; border-bottom-width: 0; }
+.og-phone input {
+  display: block;
+  width: calc(100% - 10 * var(--u));
+  margin: calc(8 * var(--u)) auto 0;
+  padding: calc(3 * var(--u));
+  border: 1px solid #000;
+  background: #fff;
+  color: #000;
+  font: inherit;
+}
+.og-wait { color: #fff; text-align: center; font-size: calc(13 * var(--u)); }
+.og-wait p { position: absolute; top: calc(30 * var(--u)); width: 100%; }
+.og-wait p + p { top: calc(45 * var(--u)); }
+.og-bar {
+  position: absolute;
+  top: calc(60 * var(--u));
+  left: calc(43 * var(--u));
+  width: calc(90 * var(--u));
+  height: calc(20 * var(--u));
+  padding: var(--u);
+  background: #fff;
+}
+.og-bar i { display: block; height: 100%; background: #00f; animation: og-fill linear both; }
+@keyframes og-fill { from { width: 0; } }
+/* "You're Dead!" */
+.og-black { background: #000; }
+.og-big {
+  position: absolute;
+  bottom: 50%;
+  width: 100%;
+  color: #fff;
+  font-style: italic;
+  font-size: calc(16 * var(--u));
+  text-align: center;
+}
+/* Start-up. */
+.og-phone img { position: absolute; left: 50%; transform: translateX(-50%); image-rendering: pixelated; }
+.og-splash-top { top: calc(45 * var(--u)); width: calc(147 * var(--u)); }
+.og-splash-bottom { top: calc(115 * var(--u)); width: calc(154 * var(--u)); }
+.og-loading {
+  position: absolute;
+  top: calc(165 * var(--u));
+  left: calc(12 * var(--u));
+  width: calc(152 * var(--u));
+  height: calc(22 * var(--u));
+  padding: var(--u);
+  background: #fff;
+}
+.og-loading i { display: block; width: 0; height: 100%; background: #a00000; }
+.og-card { background: #fff; color: #000; font-size: calc(10 * var(--u)); text-align: center; }
+.og-vir2l { top: calc(10 * var(--u)); width: calc(96 * var(--u)); }
+.og-card p { position: absolute; width: 100%; }
+.og-card p.og-copyright { top: calc(43 * var(--u)); line-height: calc(14 * var(--u)); }
+.og-card p.og-distributed { top: calc(143 * var(--u)); }
+.og-mforma { top: calc(158 * var(--u)); width: calc(96 * var(--u)); }
+/* Read by screen readers, not shown: the original has no such hint. */
+.og-skip { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
