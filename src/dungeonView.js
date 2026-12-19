@@ -2,141 +2,123 @@
 // Deliberately simple/clean rather than a replica of the original's
 // first-person corridor-view renderer (see PORT_NOTES.md for why).
 
-const TILE = 16;
-const COLORS = {
-  0: '#0a0806',   // wall
-  1: '#3a2f22',   // floor
-  2: '#6b4a2a',   // door
-  3: '#2f5d3a',   // entrance
-  4: '#5d2f2f',   // exit
-  5: '#8a2f2f',   // monster
-  6: '#b8952f',   // chest
-  7: '#4a2f8a',   // portal (camp gate)
-  8: '#c9a15a',   // NPC
-};
+import { WALL, MONSTER, BAG, PORTAL, CHEST, NPC, FACING_DELTA, flagsAt, levelName } from './sim/world.js';
+import { effectiveFatigue, effectiveHp, effectiveMagicka, isBlind } from './sim/effects.js';
+import { actionKeys, bindControls } from './controls.js';
+import { readiedSpell } from './sim/step.js';
 
-export function mountDungeonView(container, dungeon, opts) {
-  const { onExit, onEntrance, onMonster, onChest, onPortal, onNpc, onMove, title } = opts;
+const TILE = 16;
+
+function colorOf(flags) {
+  if (flags & WALL) return '#0a0806';
+  if (flags & MONSTER) return '#8a2f2f';
+  if (flags & CHEST) return '#b8952f';
+  if (flags & BAG) return '#8a6a3a';
+  if (flags & NPC) return '#c9a15a';
+  if (flags & PORTAL) return '#4a2f8a';
+  return '#3a2f22'; // floor
+}
+
+// Same contract as mountFirstPersonView. The whole view is this port's, so it
+// is only mounted with Original off.
+export function mountDungeonView(container, opts) {
+  const { world, getPos, sim, request, onLeave, onOptions } = opts;
   container.innerHTML = `
     <div class="screen">
-      <h1>${title || 'Dungeon ' + dungeon.index}</h1>
-      <p class="sub" style="opacity:.65">Arrow keys / WASD to move. Walk into red tiles to fight, gold tiles for loot.</p>
-      <canvas id="dg-canvas" width="${dungeon.size * TILE}" height="${dungeon.size * TILE}"
-        style="width:100%;max-width:${dungeon.size * TILE}px;image-rendering:pixelated;border:1px solid #4a3c28;display:block;margin:0 auto;"></canvas>
+      <h1 id="dg-title"></h1>
+      <p class="sub" style="opacity:.65">Arrow keys / WASD to move. Face a red tile and press Space or 1 to attack, 3 or F to cast, 5 or R to change spell, 0 or C to camp. Walk into gold tiles for chests, and over brown ones for dropped items.</p>
+      <canvas id="dg-canvas" style="width:100%;image-rendering:pixelated;border:1px solid #4a3c28;display:block;margin:0 auto;"></canvas>
+      <div class="hud-line" id="dg-status"></div>
       <div class="touch-pad">
-        <div></div>
+        <button class="touch-btn small" id="tp-cast" aria-label="Cast spell">Cast</button>
         <button class="touch-btn" id="tp-up" aria-label="Up">\u2191</button>
-        <div></div>
+        <button class="touch-btn small" id="tp-cycle" aria-label="Next spell">Spell</button>
         <button class="touch-btn" id="tp-left" aria-label="Left">\u2190</button>
-        <div></div>
+        <button class="touch-btn" id="tp-act" aria-label="Attack or use">\u2022</button>
         <button class="touch-btn" id="tp-right" aria-label="Right">\u2192</button>
         <div></div>
         <button class="touch-btn" id="tp-down" aria-label="Down">\u2193</button>
         <div></div>
       </div>
-      <div class="btn-row"><button class="btn secondary" id="dg-leave">Leave Dungeon</button><button class="btn secondary" id="view-toggle">First-Person View</button><button class="btn secondary" id="dg-options">Options</button></div>
+      <div class="btn-row">${onLeave ? '<button class="btn secondary" id="dg-leave">Leave</button>' : ''}<button class="btn secondary" id="view-toggle">First-Person View</button><button class="btn secondary" id="dg-camp">Camp</button><button class="btn secondary" id="dg-options">Options</button></div>
     </div>
   `;
 
   const canvas = container.querySelector('#dg-canvas');
   const ctx = canvas.getContext('2d');
-  const player = dungeon.playerPos || { x: dungeon.start.x, y: dungeon.start.y };
-  dungeon.playerPos = player;
-
-  function cellAt(x, y) {
-    if (y < 0 || y >= dungeon.size || x < 0 || x >= dungeon.size) return 0;
-    return dungeon.grid[y][x];
-  }
-
-  function findMonster(x, y) {
-    return dungeon.monsters.find((m) => m.alive && m.x === x && m.y === y);
-  }
-  function findChest(x, y) {
-    return dungeon.chests.find((c) => !c.opened && c.x === x && c.y === y);
-  }
-  function findNpc(x, y) {
-    return (dungeon.npcs || []).find((n) => n.x === x && n.y === y);
-  }
-  function findGate(x, y) {
-    return (dungeon.gates || []).find((g) => g.x === x && g.y === y);
-  }
 
   function draw() {
-    for (let y = 0; y < dungeon.size; y++) {
-      for (let x = 0; x < dungeon.size; x++) {
-        let cell = dungeon.grid[y][x];
-        // reflect cleared monsters/chests as plain floor
-        if (cell === 5 && !findMonster(x, y)) cell = 1;
-        if (cell === 6 && !findChest(x, y)) cell = 1;
-        ctx.fillStyle = COLORS[cell] || COLORS[0];
+    const player = getPos();
+    const { size } = world.level(player.level);
+    container.querySelector('#dg-title').textContent = levelName(player.level);
+    if (canvas.width !== size * TILE) {
+      canvas.width = canvas.height = size * TILE;
+      canvas.style.maxWidth = `${size * TILE}px`;
+    }
+    // Blind: the map shows nothing but where you stand.
+    const blind = isBlind(sim.player);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        ctx.fillStyle = blind ? '#000' : colorOf(flagsAt(world, player.level, x, y));
         ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
       }
     }
+    const cx = player.x * TILE + TILE / 2;
+    const cy = player.y * TILE + TILE / 2;
     ctx.fillStyle = '#cbaa5c';
     ctx.beginPath();
-    ctx.arc(player.x * TILE + TILE / 2, player.y * TILE + TILE / 2, TILE / 2.5, 0, Math.PI * 2);
+    ctx.arc(cx, cy, TILE / 2.5, 0, Math.PI * 2);
     ctx.fill();
-  }
-
-  function tryMove(dx, dy) {
-    const nx = player.x + dx;
-    const ny = player.y + dy;
-    const cell = cellAt(nx, ny);
-    if (cell === 0) return; // wall
-
-    const monster = findMonster(nx, ny);
-    if (monster) { onMonster && onMonster(monster); return; }
-    const chest = findChest(nx, ny);
-    if (chest) { onChest && onChest(chest); return; }
-    const npc = findNpc(nx, ny);
-    if (npc) { onNpc && onNpc(npc); return; }
-
-    player.x = nx;
-    player.y = ny;
-    draw();
-    onMove && onMove();
-    if (cell === 4 && onExit) onExit();
-    if (cell === 7 && onPortal) onPortal(findGate(nx, ny));
-    if (cell === 3 && onEntrance) onEntrance();
-  }
-
-  const keyHandler = (e) => {
-    switch (e.key) {
-      case 'ArrowUp': case 'w': case 'W': tryMove(0, -1); e.preventDefault(); break;
-      case 'ArrowDown': case 's': case 'S': tryMove(0, 1); e.preventDefault(); break;
-      case 'ArrowLeft': case 'a': case 'A': tryMove(-1, 0); e.preventDefault(); break;
-      case 'ArrowRight': case 'd': case 'D': tryMove(1, 0); e.preventDefault(); break;
-      case 'Escape': case 'o': case 'O':
-        window.removeEventListener('keydown', keyHandler);
-        if (opts.onOptions) opts.onOptions();
-        e.preventDefault();
-        break;
+    const [dx, dy] = FACING_DELTA[player.facing];
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(cx + dx * 5 - 2, cy + dy * 5 - 2, 4, 4);
+    if (sim.camp.mode) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 32px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('CAMPING', canvas.width / 2, canvas.height / 2);
     }
-  };
-  window.addEventListener('keydown', keyHandler);
+    drawStatus();
+  }
 
-  const touchBindings = [
-    ['tp-up', () => tryMove(0, -1)],
-    ['tp-down', () => tryMove(0, 1)],
-    ['tp-left', () => tryMove(-1, 0)],
-    ['tp-right', () => tryMove(1, 0)],
-  ];
-  touchBindings.forEach(([id, fn]) => {
-    const el = container.querySelector('#' + id);
-    if (el) el.addEventListener('click', fn);
-  });
+  function drawStatus() {
+    const p = sim.player;
+    const id = readiedSpell(p);
+    const parts = [
+      `HP ${effectiveHp(p)}/${p.maxHp}`, `MP ${effectiveMagicka(p)}/${p.maxMagicka}`,
+      `Fatigue ${effectiveFatigue(p)}/${p.maxFatigue}`,
+    ];
+    if (id) parts.push(world.data.spells[id - 1].name);
+    if (sim.popup.lines) parts.push(sim.popup.lines.join(' ').trim());
+    container.querySelector('#dg-status').textContent = parts.join(' \u00b7 ');
+  }
 
-  container.querySelector('#dg-leave').addEventListener('click', () => {
-    window.removeEventListener('keydown', keyHandler);
-    if (opts.onLeave) opts.onLeave();
-  });
-  const optionsBtn = container.querySelector('#dg-options');
-  if (optionsBtn) optionsBtn.addEventListener('click', () => {
-    window.removeEventListener('keydown', keyHandler);
-    if (opts.onOptions) opts.onOptions();
+  // Arrows are compass directions here: face that way, then step.
+  const move = (dir) => () => request({ move: dir });
+  const actions = actionKeys({ request, onOptions });
+
+  const unbind = bindControls(container, {
+    ...actions,
+    arrowup: move(1), w: move(1),
+    arrowright: move(2), d: move(2),
+    arrowdown: move(3), s: move(3),
+    arrowleft: move(4), a: move(4),
+  }, {
+    'tp-up': move(1),
+    'tp-right': move(2),
+    'tp-down': move(3),
+    'tp-left': move(4),
+    'tp-act': actions[' '],
+    'tp-cast': actions[3],
+    'tp-cycle': actions[5],
+    'dg-leave': onLeave,
+    'dg-options': actions.o,
+    'dg-camp': actions[0],
   });
 
   draw();
 
-  return () => window.removeEventListener('keydown', keyHandler);
+  return { draw, destroy: unbind };
 }

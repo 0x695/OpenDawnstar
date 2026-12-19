@@ -18,14 +18,13 @@ running the original.
 
 | | Original hardware | J2ME emulator | This web port |
 |---|---|---|---|
-| Runs today, no setup | No — dead ecosystem | Yes, but fragile | Yes |
-| Mechanical fidelity | 100% by definition | 100% in theory | High, itemized below — not 100% |
-| Actually reliable in practice | N/A (unobtainable) | **No** — hit real, unresolved bugs | Yes, every system tested before shipping |
+| Runs today, no setup | No, dead ecosystem | Yes, but fragile | Yes |
+| Mechanical fidelity | 100% by definition | 100% in theory | High, not yet checked against the running original |
+| Reliable in practice | N/A (unobtainable) | **No**, hit unresolved bugs | Yes |
 | Touch/mobile support | No | No | Yes |
-| Audio | None (game is silent) | None | Added (synthesized, not original) |
-| Save/continue | RMS on-device | Unclear/untested | Yes, real |
-| Performance | N/A | Bytecode-interpretation overhead | Native, negligible |
-| Can be inspected/fixed | No | No (black box) | Yes — every mechanic is our own readable code |
+| Audio | None (game is silent) | None | Added, off with the "Original" setting |
+| Save/continue | RMS on-device | Unclear/untested | Manual save and autosave |
+| Can be inspected/fixed | No | No (black box) | Yes |
 
 ## Why the emulator route was abandoned
 
@@ -48,49 +47,22 @@ Running the real bytecode is more *authentic* in principle, but
 authenticity that doesn't reliably run isn't more useful than a faithful
 rewrite that does.
 
-## Fidelity, honestly broken down by system
+## Fidelity
 
-"Faithful" here means: the formula, table, or algorithm was read from the
-decompiled source (or an independent Python decompilation used for
-cross-reference) and reproduced, then verified with a real test — not
-just written to *look* plausible.
+The rules were read from a reconstruction of the original's code and
+reimplemented; [docs/spec](docs/spec) records how the original behaves, area
+by area, with the open points marked UNCERTAIN. Data tables are byte-exact
+parses of the original files.
 
-| System | Status | Notes |
-|---|---|---|
-| Binary data (items, monsters, spells, classes, help text, NPC dialogue) | **Exact** | Byte-exact parse of every `.dat`/`.lmp` file, zero leftover bytes on every file |
-| Dungeon generation (room placement, corridor connection) | **Exact** | Real algorithm ported, not the early approximation; verified with flood-fill connectivity across 36 dungeons |
-| Camp/hub layout | **Exact** | Hand-crafted 19x19 map, exact tile coordinates |
-| First-person wall rendering | **Exact** | Real perspective lookup tables (`WALL_TABLE`/`STRIP_X`) |
-| Monster sprite compositing | **Exact** | Real layered body/head/accessory tables, all 42 monster types bounds-checked |
-| Combat formula (hit/dodge/damage) | **Exact** | Both directions (player→monster, monster→player) traced to the real per-monster-attribute formula |
-| Character stats (Health/Magicka/Fatigue) | **Exact** | Formula verified against real per-class numbers for all 7 classes |
-| Equipment slots | **Exact** | Real slot-category mapping, auto-equip-on-pickup behavior matches |
-| Skill progression & leveling trigger | **Exact** | Real "only on a solid hit" condition, real exp thresholds |
-| Death penalty (lose unequipped loot) | **Exact** | Real mechanic, confirmed against UESP and implemented |
-| Shops (peddler positions, wares, dialogue) | **Exact** | Real camp coordinates, real wares lists, real greeting/success/fail dialogue lines |
-| Champion disposition/training mechanics | **Exact** | Real formulas, verified with a mocked-RNG test after catching a real parameter-order bug |
-| Damage/Heal Wound/Paralyze spells | **Exact** | Real formulas |
-| Frenzy/Daedric Weapon buffs | **Simplified** | Real cost/roll, but a flat damage bonus instead of the original's duration-ticked buff system |
-| Fatigue drain | **Simplified** | Real mechanic exists now, but flat-rate rather than gear-weight-dependent |
-| Champion camp positions | **Substituted** | Original doesn't define fixed positions for them at all (likely dungeon-encountered, untraced) |
-| Champion clue text | **Original writing** | Not the original's exact templated rumor-phrase system |
-| Intra-zone dungeon chaining | **Not built** | Gates reach each zone's first dungeon; the other 8 per zone aren't linked dungeon-to-dungeon yet |
-| Audio | **Added, not ported** | The original has none at all (MIDP-1.0, zero audio files, zero tone-API calls found anywhere in the source) |
-| Touch controls, save/continue, level-up feedback | **Added** | Didn't exist in the original in this form |
+What is still unsettled:
 
-## The honest tradeoff
+- Nothing has been compared with the game running in an emulator.
+- Only the in-game view has been compared with original screenshots; menus,
+  intro, death and ending screens follow the drawing code alone.
+- A few behaviours where the sources disagree, such as whether gifts survive
+  death (here they do).
+- Additions that stay even with the "Original" setting on, such as touch
+  buttons and autosave.
 
-The web port is not a byte-for-byte replica — several systems are
-openly simplified or substituted, and that's documented stage-by-stage in
-`PORT_NOTES.md` rather than glossed over. But unlike the emulator
-approach, every one of those gaps is a *known, readable, fixable* line of
-JavaScript rather than an opaque failure inside someone else's bytecode
-interpreter. And in the systems that matter most to actually playing the
-game — combat, dungeons, character progression, shops, the core
-quest — the formulas are the real ones, tested against real data before
-shipping, not approximations dressed up to look right.
-
-If the goal is "run the exact original," the emulator is closer in
-theory and worse in practice. If the goal is "play Dawnstar, reliably, in
-a 2026 browser, on a phone or a desktop" — this port is the one that
-actually does that.
+The "Gaps in our code" sections of the specs and [PORT_NOTES.md](PORT_NOTES.md)
+list the rest.

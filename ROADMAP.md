@@ -26,68 +26,70 @@ or the game running in KEmulator, before building it.
 - [x] Continuing a game could reset the character to level 1
 - [x] Camp used the ice textures
 - [x] Credits named a repacker instead of Vir2L Studios
-- [ ] Page is wider than a phone screen; buttons fall below the fold
-- [ ] Class and difficulty cards can't be selected with the keyboard
-- [ ] "Load Game" is meaningless next to autosave on every move
+- [x] Page is wider than a phone screen; buttons fall below the fold
+- [x] Class and difficulty cards can't be selected with the keyboard
+- [x] "Load Game" is meaningless next to autosave on every move
 
 ### 1.1 Groundwork
 
-- [ ] Automated tests for formulas, dungeon generation and save/load
-- [ ] Split `src/main.js` into screens, game state and rules
-- [ ] Versioned save format, so later changes don't break existing saves
+- [x] Automated tests for formulas, dungeon generation and save/load
+- [x] Split `src/main.js` into screens, game state and rules
+- [x] Versioned save format, so later changes don't break existing saves
 
 ### 1.2 World
 
-- [ ] Link dungeons by the north/east/south/west table in `geomin.json`
-- [ ] Walk across level borders, including seeing into the next level
-- [ ] Place the four champions inside dungeons 3, 12, 21 and 30
-- [ ] Remove or hide the extra dungeon 1, which the original doesn't have
+- [x] Link dungeons by the north/east/south/west table in `geomin.json`
+- [x] Walk across level borders, including seeing into the next level
+- [x] Place the four champions inside dungeons 3, 12, 21 and 30
+- [x] Remove or hide the extra dungeon 1, which the original doesn't have
 
 ### 1.3 Real-time play
 
 The original runs on a 4 ticks per second clock; ours is turn-based.
 
-- [ ] Fight in the first-person view instead of a separate combat screen
-- [ ] Monsters move, and attack on their own timer
-- [ ] Attack and spell cooldowns
-- [ ] Strafing
-- [ ] Fatigue: spent by each step, regained over time
-- [ ] Camping to rest, with ambushes
-- [ ] See monsters, chests and bags at middle and far distance
+- [x] Fight in the first-person view instead of a separate combat screen
+- [x] Monsters move, and attack on their own timer
+- [x] Attack and spell cooldowns
+- [x] Strafing
+- [x] Fatigue: spent by each step, regained over time
+- [x] Camping to rest, with ambushes
+- [x] See monsters, chests and bags at middle and far distance
 
 ### 1.4 Character and items
 
-- [ ] All 25 spells (5 work today), including learning and readying them
-- [ ] Ailments (poison, blind and the rest) and timed effects
-- [ ] Level-up with a choice of attributes (+3 / +2 / +1)
-- [ ] Inventory actions: equip, unequip, drop, use, learn
-- [ ] Pack size limit and dropped item bags
-- [ ] Original monster selection and loot tables
-- [ ] Selling at shops, and Jakar's special items
+- [x] All 25 spells (5 work today), including learning and readying them
+- [x] Ailments (poison, blind and the rest) and timed effects
+- [x] Level-up with a choice of attributes (+3 / +2 / +1)
+- [x] Inventory actions: equip, unequip, drop, use, learn
+- [x] Pack size limit and dropped item bags
+- [x] Original monster selection and loot tables
+- [x] Selling at shops, and Jakar's special items
 
 ### 1.5 Quest and ending
 
-- [ ] Eustacia: rumors, cure, warp, recovery
-- [ ] Champions: train, give, befriend, threaten, ask, warp
-- [ ] Original rumor and clue text from `npcstrings.json`
-- [ ] Clue log
-- [ ] "Reveal Traitor", once, with consequences
-- [ ] Timed monster waves and the final boss
-- [ ] Victory and game-over screens
+- [x] Eustacia: rumors, cure, warp, recovery
+- [x] Champions: train, give, befriend, threaten, ask, warp
+- [x] Original rumor and clue text from `npcstrings.json`
+- [x] Clue log
+- [x] "Reveal Traitor", once, with consequences
+- [x] Timed monster waves and the final boss
+- [x] Victory and game-over screens
 
 ### 1.6 Look and feel
 
-- [ ] Bottom-panel action icons that change with what's ahead
-- [ ] Message popups in the view
-- [ ] Menus, intro, splash and death screens matching the original
-- [ ] Compare screen by screen with original screenshots
+- [x] Bottom-panel action icons that change with what's ahead
+- [x] Message popups in the view
+- [x] Menus, intro, splash and death screens matching the original
+- [ ] Compare screen by screen with original screenshots (only the in-game
+      view has screenshots so far; menus, intro, splash and death were matched
+      against the original's drawing code)
 
 ### 1.7 Original vs. added
 
 Things this port added: sound, difficulty levels, touch controls, minimap
 sizes, the dungeon browser, the top-down map and 100 starting gold.
 
-- [ ] An "Original" setting, on by default, that turns the additions off
+- [x] An "Original" setting, on by default, that turns the additions off
       (touch controls stay)
 
 ---

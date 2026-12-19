@@ -1,0 +1,163 @@
+import {
+  hasSavedGame, saveDifficulty, loadDifficulty, loadQuestState, loadSaveSlot, restoreSaveSlot,
+  isOriginal, setOriginal,
+} from '../save.js';
+import { sfx, setMuted, isMuted } from '../audio.js';
+import { loadHelpSections, loadNpcStrings } from '../data.js';
+import { resetRun, resumeGame, showDungeonSelect } from '../play.js';
+import { showClassSelect } from './creation.js';
+import { endScreen, siegeRunning } from '../sim/quest.js';
+import { COPYRIGHT } from './splash.js';
+import { showMenu, showPopup, showProgress, spaceSentences } from './ui.js';
+
+const CREDITS = [
+  'Game Design: Anthony Gill and Greg Gorden',
+  'Art: Mark Jones',
+  'Programming: Marc Ilgen, Roland Kemp',
+  'Technical Director: Andrew Friedman',
+  '(C) 2003 Vir2L Studios, a ZeniMax Media company. The Elder Scrolls and Vir2L are '
+    + 'registered trademarks of ZeniMax Media Inc. All rights reserved.',
+].join('\n');
+
+export function showMainMenu(selected = 0) {
+  // Settings is not in the original, so it comes after its five entries.
+  const items = [
+    ['New Game', showClassSelect],
+    ['Continue Game', showContinue],
+    ['Help', () => showHelp(() => showMainMenu(2))],
+    ['Credits', () => showPopup('Credits', CREDITS, () => showMainMenu(3))],
+    ['Exit', showExit],
+    ['Settings', () => showSettings()],
+  ];
+  showMenu({
+    title: 'Main Menu',
+    kind: 'menu',
+    selected: typeof selected === 'number' ? selected : 0,
+    entries: items.map(([label, onSelect]) => ({ label, onSelect })),
+  });
+}
+
+function showExit() {
+  const stay = () => showMainMenu(4);
+  showMenu({
+    title: 'Quit?',
+    prompt: 'Are you sure?',
+    entries: [
+      { label: 'Yes', onSelect: () => showExiting(() => { window.location.href = 'index.html'; }) },
+      { label: 'No', onSelect: stay },
+    ],
+  });
+}
+
+// The copyright farewell. done: where its Exit button leads.
+export function showExiting(done) {
+  showPopup('Exiting', COPYRIGHT.join(' '), done, 'Exit');
+}
+
+// Settings are this port's own screen. With Original on it holds only that
+// switch. selected: the id of the entry to highlight.
+export function showSettings(selected = null) {
+  const original = isOriginal();
+  const current = loadDifficulty();
+  const entries = [{
+    id: 'original',
+    label: `Original: ${original ? 'On' : 'Off'}`,
+    onSelect: () => {
+      setOriginal(!original);
+      showSettings('original');
+    },
+  }];
+  if (!original) {
+    for (const [value, label] of [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]) {
+      entries.push({
+        id: value,
+        label: `${value === current ? '●' : '○'} ${label}`,
+        onSelect: () => {
+          saveDifficulty(value);
+          showSettings(value);
+        },
+      });
+    }
+    entries.push({
+      id: 'sound',
+      label: `Sound: ${isMuted() ? 'Off' : 'On'}`,
+      onSelect: () => {
+        setMuted(!isMuted());
+        if (!isMuted()) sfx.click();
+        showSettings('sound');
+      },
+    });
+    // Not during the siege: it would be a way out of it.
+    const quest = loadQuestState();
+    if (hasSavedGame() && !quest?.ended && !siegeRunning(quest)) {
+      entries.push({
+        id: 'browse',
+        label: 'Browse Dungeons',
+        onSelect: () => {
+          resetRun();
+          showDungeonSelect(() => showSettings('browse'));
+        },
+      });
+    }
+  }
+  showMenu({
+    title: 'Settings',
+    prompt: original
+      ? 'The game as in 2003. Turn Original off for sound, difficulty and other extras.'
+      : 'Extras added by this port. Difficulty only scales the damage monsters do to you.',
+    entries,
+    selected: Math.max(0, entries.findIndex(({ id }) => id === (selected ?? 'original'))),
+    back: () => showMainMenu(5),
+    backLabel: 'Back',
+  });
+}
+
+export async function showContinue() {
+  if (!hasSavedGame()) {
+    showPopup(
+      'Unavailable', 'No game is available for loading. Press OK to return to main menu.',
+      () => showMainMenu(1),
+    );
+    return;
+  }
+  resetRun(); // continue from what is stored, not from this page's last game
+  const quest = loadQuestState();
+  if (quest?.ended) {
+    await showFinished(quest);
+    return;
+  }
+  if (await showProgress('Loading Game')) resumeGame();
+}
+
+// A finished game cannot be continued; only the manual save can be gone back to.
+async function showFinished(quest) {
+  const { title, text } = endScreen(quest, await loadNpcStrings());
+  const slot = loadSaveSlot();
+  showMenu({
+    title,
+    prompt: text,
+    back: () => showMainMenu(1),
+    entries: slot?.character && !slot.quest?.ended ? [{
+      label: 'Load saved game',
+      onSelect: () => {
+        if (!restoreSaveSlot()) return;
+        resetRun();
+        resumeGame();
+      },
+    }] : [],
+  });
+}
+
+export async function showHelp(backTo, selected = 0) {
+  const sections = await loadHelpSections();
+  showMenu({
+    title: 'Help',
+    kind: 'menu',
+    selected,
+    back: backTo,
+    entries: sections.map((section, i) => ({
+      label: section.title,
+      onSelect: () => showPopup(section.title, spaceSentences(section.body), () => showHelp(backTo, i)),
+    })),
+  });
+}
