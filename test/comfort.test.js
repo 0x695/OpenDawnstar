@@ -123,3 +123,9 @@ test('Original keeps the clock at 1x', () => {
     mock.timers.reset();
   }
 });
+
+test('a held key (auto-repeat) does not resume a paused game', async () => {
+  const { pauseKeyAction } = await import('../src/comfort.js');
+  assert.equal(pauseKeyAction({ key: 'w', paused: true, repeat: true }), null);
+  assert.equal(pauseKeyAction({ key: 'w', paused: true }), 'resume');
+});

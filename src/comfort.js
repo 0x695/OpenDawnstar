@@ -17,7 +17,7 @@ export function pauseKeyAction({
   original = false, paused = false, clockRunning = false,
 }) {
   const chord = ctrl || meta || alt;
-  if (paused) return chord ? null : 'resume';
+  if (paused) return chord || repeat ? null : 'resume'; // a held key must not resume at once
   if (original || repeat || chord || !clockRunning) return null;
   return String(key).toLowerCase() === 'p' ? 'pause' : null;
 }

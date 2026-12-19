@@ -124,7 +124,7 @@ Phase 1 behaviour.
 **Web**
 - [x] Installable, works offline
 - [x] Favicon and social preview tags
-- [ ] Gameplay screenshots for the page and the listing
+- [x] Gameplay screenshots for the page and the listing
 
 **Extras**
 - [x] Achievements

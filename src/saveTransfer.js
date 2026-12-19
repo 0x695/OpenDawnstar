@@ -39,11 +39,17 @@ export function checksum(data) {
   return hash.toString(16).padStart(8, '0');
 }
 
+function hasCharacter(json) {
+  try { return isPlain(JSON.parse(json)?.character); } catch { return false; }
+}
+
 export function buildExport(now = new Date()) {
   const data = {};
   for (const name of [...ALLOWED].sort()) {
     const value = localStorage.getItem(PREFIX + name);
-    if (value !== null) data[name] = value;
+    if (value === null) continue;
+    if (/^slot\d*$/.test(name) && !hasCharacter(value)) continue; // import would reject it
+    data[name] = value;
   }
   // A game with no version stored has not been migrated: say which it is.
   const version = Number(data.version) || 0;

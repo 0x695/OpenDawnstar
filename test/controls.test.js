@@ -71,3 +71,12 @@ test('classifySwipe', () => {
   assert.equal(c.classifySwipe(15, 15, 100), null, 'too short');
   assert.equal(c.classifySwipe(50, 45, 100), null, 'diagonal');
 });
+
+test('keys that pause, open the map or the journal cannot be bound', async () => {
+  const { bindKey, defaultBindings } = await import('../src/controls.js');
+  for (const key of ['p', 'N', 'j']) {
+    const r = bindKey(defaultBindings(), 'attack', key);
+    assert.equal(r.ok, false);
+    assert.equal(r.conflict, 'reserved');
+  }
+});

@@ -1,5 +1,5 @@
 {
-  "version": "32c9119c7963",
+  "version": "8c731c91bd8b",
   "files": [
     "assets/data/charin.json",
     "assets/data/droppeditemsin.json",
@@ -47,6 +47,10 @@
     "assets/img/mformaLogo.png",
     "assets/img/og.png",
     "assets/img/panel.png",
+    "assets/img/screens/shot-camp.png",
+    "assets/img/screens/shot-dungeon.png",
+    "assets/img/screens/shot-menu.png",
+    "assets/img/screens/shot-title.png",
     "assets/img/splashbot.png",
     "assets/img/splashtop.png",
     "assets/img/trollbody.png",

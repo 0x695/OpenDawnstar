@@ -107,13 +107,15 @@ def write_og():
         t = y / (H - 1)
         grad.line([(0, y), (W, y)], fill=tuple(round(top[i] * (1 - t) + bottom[i] * t) for i in range(3)))
 
-    # Star, drawn large on the left at 4x and downscaled for smooth edges.
-    star_size = 240
+    shot_path = os.path.join(ROOT, 'assets', 'img', 'screens', 'shot-dungeon.png')
+    has_shot = os.path.exists(shot_path)
+
+    # Star at 4x, downscaled for smooth edges: large on its own, smaller beside a screenshot.
+    star_size = 120 if has_shot else 240
     big = Image.new('RGBA', (star_size * 4, star_size * 4), (0, 0, 0, 0))
     scale = star_size * 4 / 64.0
     ImageDraw.Draw(big).polygon([(x * scale, y * scale) for x, y in STAR_POLY], fill=STAR + (255,))
     big = big.resize((star_size, star_size), Image.LANCZOS)
-    img.paste(big, (90, 195), big)
 
     fonts_dir = 'C:/Windows/Fonts'
     def font(name, size):
@@ -123,10 +125,27 @@ def write_og():
             return ImageFont.load_default()
 
     draw = ImageDraw.Draw(img)
-    draw.text((372, 232), 'OPENDAWNSTAR', font=font('georgiab.ttf', 70), fill=(0xb5, 0xec, 0xf6))
-    draw.text((374, 318), 'The Elder Scrolls Travels: Dawnstar', font=font('georgia.ttf', 34), fill=(0xdc, 0xec, 0xf2))
-    draw.text((374, 366), 'Play it in your browser. Free and open source.', font=font('arial.ttf', 28), fill=(0x8a, 0xa6, 0xb8))
-    draw.text((374, 520), '0x695.github.io/OpenDawnstar', font=font('arial.ttf', 26), fill=(0x5f, 0xd4, 0xe8))
+    if has_shot:
+        # Text block on the left, a real gameplay frame (nearest-neighbour, framed) on the right.
+        img.paste(big, (70, 110), big)
+        draw.text((70, 255), 'OPENDAWNSTAR', font=font('georgiab.ttf', 52), fill=(0xb5, 0xec, 0xf6))
+        draw.text((72, 336), 'The Elder Scrolls Travels:', font=font('georgia.ttf', 32), fill=(0xdc, 0xec, 0xf2))
+        draw.text((72, 376), 'Dawnstar', font=font('georgia.ttf', 32), fill=(0xdc, 0xec, 0xf2))
+        draw.text((72, 436), 'Play it in your browser.', font=font('arial.ttf', 26), fill=(0x8a, 0xa6, 0xb8))
+        draw.text((72, 470), 'Free and open source.', font=font('arial.ttf', 26), fill=(0x8a, 0xa6, 0xb8))
+        draw.text((72, 550), '0x695.github.io/OpenDawnstar', font=font('arial.ttf', 24), fill=(0x5f, 0xd4, 0xe8))
+        shot = Image.open(shot_path).convert('RGB')
+        sh = 546
+        shot = shot.resize((round(shot.width * sh / shot.height), sh), Image.NEAREST)
+        x0, y0 = W - 60 - shot.width, (H - sh) // 2
+        draw.rectangle((x0 - 4, y0 - 4, x0 + shot.width + 3, y0 + sh + 3), outline=(0x5f, 0xd4, 0xe8), width=2)
+        img.paste(shot, (x0, y0))
+    else:
+        img.paste(big, (90, 195), big)
+        draw.text((372, 232), 'OPENDAWNSTAR', font=font('georgiab.ttf', 70), fill=(0xb5, 0xec, 0xf6))
+        draw.text((374, 318), 'The Elder Scrolls Travels: Dawnstar', font=font('georgia.ttf', 34), fill=(0xdc, 0xec, 0xf2))
+        draw.text((374, 366), 'Play it in your browser. Free and open source.', font=font('arial.ttf', 28), fill=(0x8a, 0xa6, 0xb8))
+        draw.text((374, 520), '0x695.github.io/OpenDawnstar', font=font('arial.ttf', 26), fill=(0x5f, 0xd4, 0xe8))
 
     img.save(OG_PATH, optimize=True)
     print('wrote', os.path.relpath(OG_PATH, ROOT))

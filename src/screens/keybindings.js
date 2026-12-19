@@ -58,7 +58,7 @@ function capture(action) {
     const result = bindKey(getBindings(), action, key);
     if (!result.ok) {
       swallowKeyUp();
-      const other = ACTIONS.find(({ id }) => id === result.conflict).label;
+      const other = ACTIONS.find(({ id }) => id === result.conflict)?.label ?? result.reservedFor;
       showBindings(action, `${keyName(key)} is already used for ${other}.`);
       return;
     }

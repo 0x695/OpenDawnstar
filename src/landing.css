@@ -60,6 +60,24 @@ body {
 #card a.play:hover { background: var(--ice-light); }
 a:focus-visible { outline: 2px solid var(--ice-light); outline-offset: 2px; }
 
+/* Screenshots strip under the card. */
+#stage { flex-direction: column; }
+#shots { margin: 0 auto; width: min(960px, 100%); padding: 8px 0 24px; text-align: center; }
+#shots h2 { margin: 0 0 14px; font-family: var(--serif); font-size: 20px; letter-spacing: 0.04em; color: var(--ice-light); }
+#shots ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(4, 1fr); }
+#shots figure { margin: 0; }
+#shots img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #081322;
+  image-rendering: pixelated;
+}
+#shots figcaption { margin-top: 6px; font-size: 12px; color: var(--muted); }
+@media (max-width: 760px) { #shots ul { grid-template-columns: repeat(2, 1fr); } }
+
 @media (max-width: 560px) {
   #stage { padding: 16px; }
   #card { padding: 20px 16px 16px; }

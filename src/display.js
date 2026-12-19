@@ -77,7 +77,7 @@ function apply() {
   const u = computeScale({ width, height, dpr, mode });
   // The 3D view shares its page with a title, key help, the touch pad and the
   // buttons, so it leaves room for them; the pad is bigger on touch screens.
-  const fp = computeScale({ width, height, dpr, mode, pad: 44, reserve: coarse ? 380 : 190 });
+  const fp = computeScale({ width, height, dpr, mode, pad: 44, reserve: coarse ? 420 : 300 });
   root.style.setProperty('--disp-u', `${u}px`);
   root.style.setProperty('--disp-fp-w', `${Math.round(PHONE_W * fp)}px`);
   root.style.setProperty('--disp-text', String(textMultiplier(getSetting('textSize', 'normal'))));

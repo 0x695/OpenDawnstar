@@ -21,7 +21,7 @@ function showBadge() {
   if (badgeTimer || typeof document === 'undefined') return;
   const el = document.createElement('div');
   el.id = 'seed-badge';
-  el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9998;background:#600;color:#fff;'
+  el.style.cssText = 'position:fixed;right:8px;top:52px;z-index:9998;background:#600;color:#fff;'
     + 'font:bold 12px sans-serif;padding:3px 8px;border-radius:3px;pointer-events:none';
   document.body.appendChild(el);
   const tick = () => {
@@ -69,6 +69,8 @@ export function showSeedEntry(back, seedText = '', depth = 2) {
   const onKey = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (/^\d$/.test(e.key)) type(e.key);
+    else if (e.key === '+' || e.key === '=') again(seedText, wrap(depth + 1));
+    else if (e.key === '-') again(seedText, wrap(depth - 1));
     else if (e.key === 'Backspace') again(seedText.slice(0, -1));
     else if (e.key === 'ArrowUp') again(seedText, wrap(depth + 1));
     else if (e.key === 'ArrowDown') again(seedText, wrap(depth - 1));

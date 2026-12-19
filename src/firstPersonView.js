@@ -18,7 +18,7 @@ const WALL_TABLE = [
 const STRIP_X = [0, 0, 36, 72, 90, 108, 126, 144, 158, 176, 194, 212];
 
 import { MONSTER_O_FILES, blitFrame, loadMonsterSprites } from './monsterSprites.js';
-import { actionHandlers, bindControls, bindSwipe, keyMap } from './controls.js';
+import { actionHandlers, bindControls, bindSwipe, getBindings, keyMap, keyName } from './controls.js';
 import { readiedSpell } from './sim/step.js';
 import { computeVisibility } from './sim/visibility.js';
 import { currentHudColors } from './display.js';
@@ -36,7 +36,15 @@ const SCALE = 2;
 
 // Command icons: frames of icons.png.
 const ICON_NAMES = ['Attack', 'Cast spell', 'Next spell', 'Options', 'Use', 'Camp'];
-const ICON_KEYS = ['1', '3', '5', '7', '9', '0'];
+const DEFAULT_HELP = "Up/Down or W/S move, Left/Right or A/D turn, Q/E or 4/6 strafe. Space acts on what's ahead, 1 attacks, 3 or F casts, 5 or R changes spell, 0 or C camps, * or M zooms the map, O opens options.";
+// The same line, from the keys the player has bound (Original off).
+function customHelp() {
+  const b = getBindings();
+  const k = (id) => b[id].map(keyName).join('/');
+  return `${k('forward')}/${k('back')} move, ${k('left')}/${k('right')} turn, ${k('strafeLeft')}/${k('strafeRight')} strafe. ${k('act')} acts on what's ahead, ${k('attack')} attacks, ${k('cast')} casts, ${k('cycle')} changes spell, ${k('camp')} camps, ${k('map')} resizes the minimap, ${k('options')} opens options. N opens the map, J the journal, P pauses.`;
+}
+const ICON_ACTIONS = ['attack', 'cast', 'cycle', 'options', 'interact', 'camp'];
+const iconKey = (i) => keyName(getBindings()[ICON_ACTIONS[i]][0]);
 const ICON_HINTS = ['Strike what is ahead', 'Cast the chosen spell', 'Choose the next spell', 'Open the options menu', 'Open, talk or use what is ahead', 'Make camp to rest'];
 const ICON_X = [13, 53, 93, 133];
 // The four icons by what is ahead: nothing, a monster, a chest or a person.
@@ -99,7 +107,7 @@ export function mountFirstPersonView(container, opts) {
   container.innerHTML = `
     <div class="screen">
       ${extra('<h1 id="fp-title"></h1>')}
-      <p class="sub" style="opacity:.65">Up/Down or W/S move, Left/Right or A/D turn, Q/E or 4/6 strafe. Space acts on what's ahead, 1 attacks, 3 or F casts, 5 or R changes spell, 0 or C camps, * or M ${original ? 'zooms the map' : 'resizes the minimap'}, O opens options.${original ? '' : ' N opens the map, J the journal.'}</p>
+      <p class="sub" style="opacity:.65">${original ? DEFAULT_HELP : customHelp()}</p>
       <div class="fp-screen">
         <canvas id="fp-canvas" width="${SCREEN_W * SCALE}" height="${SCREEN_H * SCALE}"></canvas>
         ${ICON_X.map((x, i) => `<button class="fp-icon" id="fp-icon-${i}" tabindex="-1"
@@ -245,10 +253,10 @@ export function mountFirstPersonView(container, opts) {
     panel.forEach((icon, i) => {
       drawIcon(icon, ICON_X[i], 164);
       ctx.fillStyle = '#000';
-      ctx.fillText(ICON_KEYS[icon], ICON_X[i] + 13, 191);
+      ctx.fillText(iconKey(icon), ICON_X[i] + 13, 191);
       ctx.fillStyle = '#fff';
-      ctx.fillText(ICON_KEYS[icon], ICON_X[i] + 12, 190);
-      const label = `${ICON_NAMES[icon]} (${ICON_KEYS[icon]})`;
+      ctx.fillText(iconKey(icon), ICON_X[i] + 12, 190);
+      const label = `${ICON_NAMES[icon]} (${iconKey(icon)})`;
       if (iconButtons[i].getAttribute('aria-label') !== label) {
         iconButtons[i].setAttribute('aria-label', label);
         iconButtons[i].title = label;
@@ -449,7 +457,7 @@ export function mountFirstPersonView(container, opts) {
         held = false;
         timer = setTimeout(() => {
           held = true;
-          tip.textContent = `${ICON_NAMES[panel[i]]} (${ICON_KEYS[panel[i]]}): ${ICON_HINTS[panel[i]]}`;
+          tip.textContent = `${ICON_NAMES[panel[i]]} (${iconKey(panel[i])}): ${ICON_HINTS[panel[i]]}`;
           tip.hidden = false;
         }, 450);
       });

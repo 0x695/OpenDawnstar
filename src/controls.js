@@ -69,8 +69,12 @@ export function actionForKey(bindings, key) {
 
 // Binds one key to an action, replacing that action's keys. Refuses a key that
 // belongs to another action: { ok: false, conflict: action id }.
+// Keys other features listen for on their own (pause, full map, journal).
+export const RESERVED_KEYS = { p: 'Pause', n: 'Map screen', j: 'Journal' };
+
 export function bindKey(bindings, action, key) {
   const k = String(key).toLowerCase();
+  if (RESERVED_KEYS[k]) return { ok: false, conflict: 'reserved', reservedFor: RESERVED_KEYS[k] };
   const owner = actionForKey(bindings, k);
   if (owner && owner !== action) return { ok: false, conflict: owner };
   return { ok: true, bindings: { ...bindings, [action]: [k] } };
