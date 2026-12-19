@@ -8,6 +8,9 @@ import {
 } from './sim/world.js';
 import { createSim, step } from './sim/step.js';
 import { createCamp } from './sim/camp.js';
+import { reveal, sanitize } from './sim/explore.js';
+import { bindExtraKeys } from './screens/map.js';
+import { showJournal } from './screens/journal.js';
 import { createQuest, onDeath, siegeRunning } from './sim/quest.js';
 import { startClock } from './realtime.js';
 import { mountDungeonView } from './dungeonView.js';
@@ -21,6 +24,8 @@ import { showOptionsMenu } from './screens/options.js';
 import { showDeath, showEnding } from './screens/encounters.js';
 import { showLevelUp } from './screens/character.js';
 import { showShop, showEustacia, showChampion } from './screens/npcs.js';
+import { checkState, trackSimEvents } from './achievements.js';
+import { showSeedEntry } from './screens/seed.js';
 
 export function ensurePlayer() {
   if (session.player) return session.player;
@@ -45,6 +50,8 @@ export function resetRun() {
   session.world = null;
   session.sim = null;
   session.pos = null;
+  session.explored = null;
+  session.sandbox = null; // a custom-seed dungeon (enterCustomDungeon)
 }
 
 export async function ensureWorld() {
@@ -54,6 +61,7 @@ export async function ensureWorld() {
   const saved = loadProgress();
   session.world = createWorld({ geom, monsters, items, drops, spells }, (saved && saved.levels) || {});
   session.pos = saved ? savedPosition(session.world, saved) : null;
+  session.explored = sanitize(saved?.explored);
   return session.world;
 }
 
@@ -104,12 +112,13 @@ export function resumeGame() {
 }
 
 export function persistProgress() {
-  if (!session.player) return;
+  if (!session.player || session.sandbox) return; // a custom dungeon is never saved
+  checkState();
   saveCharacter(session.player);
   if (session.quest) saveQuestState(session.quest);
   if (!session.world || !session.pos) return;
   const { level, x, y, facing } = session.pos;
-  saveProgress({ level, pos: { x, y, facing }, levels: worldChanges(session.world) });
+  saveProgress({ level, pos: { x, y, facing }, levels: worldChanges(session.world), explored: session.explored });
 }
 
 // Warps and the reveal: puts the player somewhere else without a step.
@@ -152,6 +161,7 @@ function handleEvents(events) {
   let death = null;
   let ending = null;
   let levelUp = false;
+  trackSimEvents(events);
   for (const event of events) {
     switch (event.type) {
       case 'moved':
@@ -206,6 +216,13 @@ export function leaveView({ npc, death, ending, levelUp }) {
   return true;
 }
 
+// Fog of war for the full map: what the player can see from here is explored.
+function markSeen() {
+  const { level, x, y } = session.pos;
+  session.explored ??= {};
+  reveal(session.explored, level, session.world.level(level).tiles, x, y);
+}
+
 // Shows the dungeon view and runs the game clock until another screen opens.
 export function mountDungeon() {
   closeView();
@@ -228,20 +245,25 @@ export function mountDungeon() {
   });
 
   const stopClock = startClock((elapsedMs) => {
+    if (!session.quest || !session.world) return; // the run was reset under a live clock
     sim.pos = session.pos;
     const taken = requests;
     requests = {};
     const second = session.quest.ambush?.seconds;
     const events = step(sim, taken, elapsedMs, rollDie);
     session.pos = sim.pos;
+    markSeen();
 
     const result = handleEvents(events);
     // The siege count moves on in quiet seconds too.
-    if (session.quest.ambush?.seconds !== second) saveQuestState(session.quest);
+    if (session.quest.ambush?.seconds !== second && !session.sandbox) saveQuestState(session.quest);
     if (!leaveView(result)) view.draw(result.flashes);
   });
 
+  const unbindExtras = bindExtraKeys(() => showJournal());
+  markSeen();
   session.activeCleanup = () => {
+    unbindExtras();
     stopClock();
     view.destroy();
     sim.pending = {};
@@ -251,9 +273,29 @@ export function mountDungeon() {
   persistProgress();
 }
 
+// A dungeon of the given depth (2..LAST_LEVEL) generated from any seed. It runs
+// on a copy of the character and a fresh quest, in memory only: nothing it
+// does is saved, and resetRun() (Continue, New Game, Quit) forgets it.
+export async function enterCustomDungeon(level, seed) {
+  resetRun();
+  const saved = loadCharacter();
+  if (!saved) return;
+  const [geom, monsters, items, drops, spells] = await Promise.all(
+    [loadGeomData(), loadMonsterData(), loadItemData(), loadDropData(), loadSpellData()]);
+  if (saved.hp <= 0) saved.hp = saved.maxHp;
+  session.player = saved;
+  session.quest = createQuest(rollDie);
+  session.world = createWorld({ geom, monsters, items, drops, spells, seeds: { [level]: seed } }, {});
+  session.explored = {};
+  session.sandbox = { level, seed };
+  await enterLevel(level);
+}
+
 export function showDungeonSelect(back) {
   const levels = Array.from({ length: LAST_LEVEL - 1 }, (_, i) => i + 2);
-  const random = () => enterLevel(levels[Math.floor(Math.random() * levels.length)]);
+  // Browsing never touches the saved game: each level is the sandbox with its own seed.
+  const browse = (n) => enterCustomDungeon(n, n * 8000);
+  const random = () => browse(levels[Math.floor(Math.random() * levels.length)]);
   showMenu({
     title: 'Choose a Dungeon',
     prompt: 'A free-roam shortcut, not part of the original.',
@@ -261,7 +303,8 @@ export function showDungeonSelect(back) {
     backLabel: 'Back',
     entries: [
       { label: 'Random Dungeon', onSelect: random },
-      ...levels.map((n) => ({ label: `${n}. ${levelName(n)}`, onSelect: () => enterLevel(n) })),
+      { label: 'Custom Seed...', onSelect: () => showSeedEntry(() => showDungeonSelect(back)) },
+      ...levels.map((n) => ({ label: `${n}. ${levelName(n)}`, onSelect: () => browse(n) })),
     ],
   });
 }

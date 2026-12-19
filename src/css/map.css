@@ -1,0 +1,34 @@
+/* The full map screen (src/screens/map.js), inside the 176x208 phone frame. */
+.map-phone .map-canvas {
+  position: absolute;
+  top: calc(14 * var(--u));
+  left: 0;
+  width: calc(176 * var(--u));
+  height: calc(138 * var(--u));
+  image-rendering: pixelated;
+  background: #000;
+  touch-action: none;
+  cursor: grab;
+}
+.map-phone .map-legend {
+  position: absolute;
+  top: calc(152 * var(--u));
+  right: 0;
+  bottom: calc(18 * var(--u));
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: calc(2 * var(--u)) calc(6 * var(--u));
+  padding: 0 calc(4 * var(--u));
+  font-size: calc(9 * var(--u));
+  line-height: 1.1;
+  color: #fff;
+}
+.map-phone .map-legend i {
+  display: inline-block;
+  width: calc(7 * var(--u));
+  height: calc(7 * var(--u));
+  margin-right: calc(2 * var(--u));
+}
+.map-phone .map-pct { margin-left: auto; color: #ff0; }

@@ -18,9 +18,10 @@ const WALL_TABLE = [
 const STRIP_X = [0, 0, 36, 72, 90, 108, 126, 144, 158, 176, 194, 212];
 
 import { MONSTER_O_FILES, blitFrame, loadMonsterSprites } from './monsterSprites.js';
-import { actionKeys, bindControls } from './controls.js';
+import { actionHandlers, bindControls, bindSwipe, keyMap } from './controls.js';
 import { readiedSpell } from './sim/step.js';
 import { computeVisibility } from './sim/visibility.js';
+import { currentHudColors } from './display.js';
 import { effectiveFatigue, effectiveHp, effectiveMagicka, isBlind, isThirsting } from './sim/effects.js';
 import {
   CAMP_LEVEL, WALL, MONSTER, BAG, PORTAL, CHEST, NPC, GATE, levelName, lookAhead, viewFlags,
@@ -36,6 +37,7 @@ const SCALE = 2;
 // Command icons: frames of icons.png.
 const ICON_NAMES = ['Attack', 'Cast spell', 'Next spell', 'Options', 'Use', 'Camp'];
 const ICON_KEYS = ['1', '3', '5', '7', '9', '0'];
+const ICON_HINTS = ['Strike what is ahead', 'Cast the chosen spell', 'Choose the next spell', 'Open the options menu', 'Open, talk or use what is ahead', 'Make camp to rest'];
 const ICON_X = [13, 53, 93, 133];
 // The four icons by what is ahead: nothing, a monster, a chest or a person.
 const PANELS = [[1, 2, 3, 5], [0, 1, 2, 3], [1, 2, 3, 4]];
@@ -97,7 +99,7 @@ export function mountFirstPersonView(container, opts) {
   container.innerHTML = `
     <div class="screen">
       ${extra('<h1 id="fp-title"></h1>')}
-      <p class="sub" style="opacity:.65">Up/Down or W/S move, Left/Right or A/D turn, Q/E or 4/6 strafe. Space acts on what's ahead, 1 attacks, 3 or F casts, 5 or R changes spell, 0 or C camps, * or M ${original ? 'zooms the map' : 'resizes the minimap'}, O opens options.</p>
+      <p class="sub" style="opacity:.65">Up/Down or W/S move, Left/Right or A/D turn, Q/E or 4/6 strafe. Space acts on what's ahead, 1 attacks, 3 or F casts, 5 or R changes spell, 0 or C camps, * or M ${original ? 'zooms the map' : 'resizes the minimap'}, O opens options.${original ? '' : ' N opens the map, J the journal.'}</p>
       <div class="fp-screen">
         <canvas id="fp-canvas" width="${SCREEN_W * SCALE}" height="${SCREEN_H * SCALE}"></canvas>
         ${ICON_X.map((x, i) => `<button class="fp-icon" id="fp-icon-${i}" tabindex="-1"
@@ -400,7 +402,8 @@ export function mountFirstPersonView(container, opts) {
   // background rects at y=130/138/146, colored fills inset by 1px, width
   // scaled to current/max out of a 38px bar.
   function drawStatsBars() {
-    ctx.fillStyle = '#ff0';
+    const hud = currentHudColors();
+    ctx.fillStyle = hud.back;
     ctx.fillRect(5, 130, 40, 7);
     ctx.fillRect(5, 138, 40, 7);
     ctx.fillRect(5, 146, 40, 7);
@@ -410,9 +413,9 @@ export function mountFirstPersonView(container, opts) {
       ctx.fillStyle = color;
       ctx.fillRect(6, y, Math.max(0, Math.min(38, Math.floor((value * 38) / max))), 5);
     };
-    bar(effectiveHp(playerStats), playerStats.maxHp, 131, '#f00');
-    bar(effectiveMagicka(playerStats), playerStats.maxMagicka, 139, '#0f0');
-    bar(effectiveFatigue(playerStats), playerStats.maxFatigue, 147, '#00f');
+    bar(effectiveHp(playerStats), playerStats.maxHp, 131, hud.hp);
+    bar(effectiveMagicka(playerStats), playerStats.maxMagicka, 139, hud.mag);
+    bar(effectiveFatigue(playerStats), playerStats.maxFatigue, 147, hud.fat);
   }
 
   const move = (kind) => () => request({ move: kind });
@@ -422,24 +425,46 @@ export function mountFirstPersonView(container, opts) {
   const right = move('turnRight');
   const strafeLeft = move('strafeLeft');
   const strafeRight = move('strafeRight');
-  const actions = actionKeys({ request, onOptions });
+  const actions = actionHandlers({ request, onOptions });
 
   // Tapping an icon on the panel does what it shows.
-  const iconActions = [actions[1], actions[3], actions[5], actions[7], actions[9], actions[0]];
+  const iconActions = [actions.attack, actions.cast, actions.cycle, actions.options, actions.interact, actions.camp];
   const iconTaps = Object.fromEntries(
     ICON_X.map((_, i) => [`fp-icon-${i}`, () => iconActions[panel[i]]()]),
   );
 
-  const unbind = bindControls(container, {
+  // Tap and hold an icon for a short hint (an extra, so not with Original on).
+  // The release after a hold does not trigger the icon.
+  if (!original) {
+    const tip = document.createElement('div');
+    tip.className = 'fp-tip';
+    tip.hidden = true;
+    tip.setAttribute('role', 'status');
+    container.querySelector('.fp-screen').appendChild(tip);
+    iconButtons.forEach((button, i) => {
+      let timer = 0;
+      let held = false;
+      const stop = () => { clearTimeout(timer); tip.hidden = true; };
+      button.addEventListener('pointerdown', () => {
+        held = false;
+        timer = setTimeout(() => {
+          held = true;
+          tip.textContent = `${ICON_NAMES[panel[i]]} (${ICON_KEYS[panel[i]]}): ${ICON_HINTS[panel[i]]}`;
+          tip.hidden = false;
+        }, 450);
+      });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach((name) => button.addEventListener(name, stop));
+      button.addEventListener('click', (event) => {
+        if (held) { held = false; event.stopImmediatePropagation(); event.preventDefault(); }
+      }, true);
+    });
+  }
+
+  const unbindKeys = bindControls(container, keyMap({
     ...actions,
-    arrowup: forward, w: forward, 2: forward,
-    arrowdown: back, s: back, 8: back,
-    arrowleft: left, a: left,
-    arrowright: right, d: right,
-    q: strafeLeft, 4: strafeLeft,
-    e: strafeRight, 6: strafeRight,
-    '*': cycleRadarSize, m: cycleRadarSize,
-  }, {
+    forward, back, left, right, strafeLeft, strafeRight,
+    map: cycleRadarSize,
+  }), {
     ...iconTaps,
     'tp-fwd': forward,
     'tp-back': back,
@@ -447,14 +472,19 @@ export function mountFirstPersonView(container, opts) {
     'tp-right': right,
     'tp-sleft': strafeLeft,
     'tp-sright': strafeRight,
-    'tp-act': actions[' '],
-    'tp-cast': actions[3],
-    'tp-cycle': actions[5],
+    'tp-act': actions.act,
+    'tp-cast': actions.cast,
+    'tp-cycle': actions.cycle,
     'fp-leave': onLeave,
     'radar-size': cycleRadarSize,
-    'fp-options': actions.o,
-    'fp-camp': actions[0],
+    'fp-options': actions.options,
+    'fp-camp': actions.camp,
   });
+  // Swipe up to walk, left or right to turn, down to step back; tap to act.
+  const unbindSwipe = bindSwipe(canvas, {
+    up: forward, down: back, left, right, tap: actions.act,
+  });
+  const unbind = () => { unbindKeys(); unbindSwipe(); };
 
   draw();
   loadArt().then(() => draw());

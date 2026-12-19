@@ -1,0 +1,2 @@
+/* Touch: swiping on the view moves you, so the browser must not scroll or zoom there. */
+#fp-canvas, #dg-canvas { touch-action: none; -webkit-user-select: none; user-select: none; }

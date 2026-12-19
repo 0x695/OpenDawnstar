@@ -7,9 +7,31 @@
 // while the Original setting is on.
 
 import { isOriginal } from './save.js';
+import { getSetting } from './settings.js';
 
 let ctx = null;
 let muted = false;
+
+export const VOLUME_STEPS = [0, 20, 40, 60, 80, 100];
+
+// Gain factor for a volume setting in percent: 1 at 100 (the default), 0 at 0.
+export function volumeGain(percent) {
+  const n = Number(percent);
+  if (!Number.isFinite(n)) return 1;
+  return Math.min(1, Math.max(0, n / 100));
+}
+
+// The next volume step after percent, wrapping from 100 back to 0.
+export function nextVolume(percent) {
+  const n = Number.isFinite(Number(percent)) ? Number(percent) : 100;
+  const nearest = VOLUME_STEPS.reduce((best, s) => (Math.abs(s - n) < Math.abs(best - n) ? s : best));
+  return VOLUME_STEPS[(VOLUME_STEPS.indexOf(nearest) + 1) % VOLUME_STEPS.length];
+}
+
+export function volumePercent() {
+  const n = Number(getSetting('volume', 100));
+  return Number.isFinite(n) ? n : 100;
+}
 
 function getCtx() {
   if (!ctx) {
@@ -34,7 +56,8 @@ export function loadMutePref() {
 }
 
 function tone(freq, duration, opts = {}) {
-  if (muted || isOriginal()) return;
+  const volume = volumeGain(volumePercent());
+  if (muted || isOriginal() || volume <= 0) return;
   const c = getCtx();
   if (!c) return;
   const { type = 'square', gain = 0.08, sweep = null, delay = 0 } = opts;
@@ -44,7 +67,7 @@ function tone(freq, duration, opts = {}) {
   const t0 = c.currentTime + delay;
   osc.frequency.setValueAtTime(freq, t0);
   if (sweep) osc.frequency.exponentialRampToValueAtTime(sweep, t0 + duration);
-  g.gain.setValueAtTime(gain, t0);
+  g.gain.setValueAtTime(gain * volume, t0);
   g.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
   osc.connect(g);
   g.connect(c.destination);
@@ -53,7 +76,8 @@ function tone(freq, duration, opts = {}) {
 }
 
 function noiseBurst(duration, gain = 0.06) {
-  if (muted || isOriginal()) return;
+  const volume = volumeGain(volumePercent());
+  if (muted || isOriginal() || volume <= 0) return;
   const c = getCtx();
   if (!c) return;
   const bufferSize = Math.floor(c.sampleRate * duration);
@@ -63,7 +87,7 @@ function noiseBurst(duration, gain = 0.06) {
   const src = c.createBufferSource();
   src.buffer = buffer;
   const g = c.createGain();
-  g.gain.setValueAtTime(gain, c.currentTime);
+  g.gain.setValueAtTime(gain * volume, c.currentTime);
   src.connect(g);
   g.connect(c.destination);
   src.start();

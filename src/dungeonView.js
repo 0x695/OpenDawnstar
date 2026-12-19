@@ -4,7 +4,7 @@
 
 import { WALL, MONSTER, BAG, PORTAL, CHEST, NPC, FACING_DELTA, flagsAt, levelName } from './sim/world.js';
 import { effectiveFatigue, effectiveHp, effectiveMagicka, isBlind } from './sim/effects.js';
-import { actionKeys, bindControls } from './controls.js';
+import { actionHandlers, bindControls, bindSwipe, keyMap } from './controls.js';
 import { readiedSpell } from './sim/step.js';
 
 const TILE = 16;
@@ -97,26 +97,28 @@ export function mountDungeonView(container, opts) {
 
   // Arrows are compass directions here: face that way, then step.
   const move = (dir) => () => request({ move: dir });
-  const actions = actionKeys({ request, onOptions });
+  const actions = actionHandlers({ request, onOptions });
 
-  const unbind = bindControls(container, {
+  const unbindKeys = bindControls(container, keyMap({
     ...actions,
-    arrowup: move(1), w: move(1),
-    arrowright: move(2), d: move(2),
-    arrowdown: move(3), s: move(3),
-    arrowleft: move(4), a: move(4),
-  }, {
+    forward: move(1), right: move(2), back: move(3), left: move(4),
+  }), {
     'tp-up': move(1),
     'tp-right': move(2),
     'tp-down': move(3),
     'tp-left': move(4),
-    'tp-act': actions[' '],
-    'tp-cast': actions[3],
-    'tp-cycle': actions[5],
+    'tp-act': actions.act,
+    'tp-cast': actions.cast,
+    'tp-cycle': actions.cycle,
     'dg-leave': onLeave,
-    'dg-options': actions.o,
-    'dg-camp': actions[0],
+    'dg-options': actions.options,
+    'dg-camp': actions.camp,
   });
+  // Swipe the way you want to go; tap to act.
+  const unbindSwipe = bindSwipe(canvas, {
+    up: move(1), right: move(2), down: move(3), left: move(4), tap: actions.act,
+  });
+  const unbind = () => { unbindKeys(); unbindSwipe(); };
 
   draw();
 

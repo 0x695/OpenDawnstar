@@ -10,6 +10,7 @@ import { createPlayer, STARTING_GOLD, EXTRA_STARTING_GOLD } from '../sim/player.
 import { NEW_GAME_START } from '../sim/world.js';
 import { showMainMenu } from './menus.js';
 import { escapeHtml, renderPhone, showMenu, showPopup, showProgress } from './ui.js';
+import { offerTutorial } from './tutorial.js';
 
 const NAME_MIN = 3;
 
@@ -122,7 +123,7 @@ async function createCharacter(name) {
 
 async function showIntroduction() {
   const strings = await loadNpcStrings();
-  const enter = () => enterCamp(NEW_GAME_START);
+  const enter = () => offerTutorial(() => enterCamp(NEW_GAME_START));
   const second = () => showPopup('Introduction', `${strings[9][4]}\n${strings[9][5]}`, enter);
   const first = () => showPopup('Introduction', strings[9][3], second);
   showPopup('Welcome', 'Welcome to The Elder Scrolls Travels!', first);

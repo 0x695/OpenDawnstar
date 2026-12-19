@@ -12,6 +12,9 @@ import { levelName } from '../sim/world.js';
 import { showMainMenu, showHelp } from './menus.js';
 import { showStats, showSkills, showSpellsList } from './character.js';
 import { showInventory } from './inventory.js';
+import { hasManualSave, pickSlot } from '../saves.js';
+import { showMap } from './map.js';
+import { showJournal } from './journal.js';
 import { showMenu, showPopup, showProgress } from './ui.js';
 
 export function showOptionsMenu(selected = 0) {
@@ -19,12 +22,16 @@ export function showOptionsMenu(selected = 0) {
     'Stats', 'Inventory', 'Clue Log', 'Skills', 'Spells',
     'Save Game', 'Load Game', 'Help', 'Reveal Traitor', 'Quit Game',
   ];
+  // This port's extras, only with Original off.
+  if (!isOriginal()) labels.splice(3, 0, 'Map', 'Journal');
   // Coming back from an entry keeps it selected.
   const from = (label) => () => showOptionsMenu(labels.indexOf(label));
   const actions = {
     Stats: () => showStats(from('Stats')),
     Inventory: () => showInventory(from('Inventory')),
     'Clue Log': () => showClueLog(from('Clue Log')),
+    Map: () => showMap(),
+    Journal: () => showJournal(from('Journal')),
     Skills: () => showSkills(from('Skills')),
     Spells: () => showSpellsList(from('Spells')),
     'Save Game': () => saveGameAction(from('Save Game')),
@@ -94,23 +101,40 @@ export async function showReveal(backTo) {
 }
 
 // Saving goes back to the game, as the original does.
-export async function saveGameAction() {
+export async function saveGameAction(backTo) {
+  // With Original off there are several slots to choose from.
+  if (!isOriginal()) {
+    pickSlot({ mode: 'save', back: backTo, onPick: (n) => saveToSlot(n) });
+    return;
+  }
+  await saveToSlot(1);
+}
+
+async function saveToSlot(n) {
   persistProgress();
-  writeSaveSlot();
+  writeSaveSlot(n);
   sfx.gold();
   if (await showProgress('Saving Game')) mountDungeon();
 }
 
 // The original loads at once. With Original off, this port asks first.
 export function loadGameAction(backTo) {
-  const slot = loadSaveSlot();
+  if (!isOriginal() && hasManualSave()) {
+    pickSlot({ mode: 'load', back: backTo, onPick: (n) => loadFromSlot(n, backTo) });
+    return;
+  }
+  loadFromSlot(1, backTo);
+}
+
+function loadFromSlot(n, backTo) {
+  const slot = loadSaveSlot(n);
   if (!slot) {
     showPopup('Unavailable', 'No game is available for loading. Press OK to return to main menu.', backTo);
     return;
   }
   const load = async () => {
     sfx.door();
-    if (!restoreSaveSlot()) return;
+    if (!restoreSaveSlot(n)) return;
     resetRun();
     if (await showProgress('Loading Game')) resumeGame();
   };

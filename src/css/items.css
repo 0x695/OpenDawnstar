@@ -1,0 +1,8 @@
+/* Phase 2 extras: hint label for the bottom-panel icons. */
+.fp-screen { position: relative; }
+.fp-tip {
+  position: absolute; left: 4%; right: 4%; bottom: 22%;
+  padding: 4px 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.85);
+  color: #fff; font: 12px/1.3 sans-serif; text-align: center; pointer-events: none; z-index: 5;
+}
+.fp-tip[hidden] { display: none; }

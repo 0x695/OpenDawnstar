@@ -102,32 +102,39 @@ Every item is optional or presentation-only. The "Original" setting keeps
 Phase 1 behaviour.
 
 **Controls**
-- [ ] Rebindable keys
-- [ ] Better touch layout, with swipe to move and turn
+- [x] Rebindable keys
+- [x] Better touch layout, with swipe to move and turn
 
 **Interface**
-- [ ] Layout that scales cleanly from phone to widescreen
-- [ ] Full map with fog of war
-- [ ] Quest journal
-- [ ] Item comparison and sorting
-- [ ] Tooltips and a short tutorial
+- [x] Layout that scales cleanly from phone to widescreen
+- [x] Full map with fog of war
+- [x] Quest journal
+- [x] Item comparison and sorting
+- [x] Tooltips and a short tutorial
 
 **Saving**
-- [ ] Several save slots
-- [ ] Export and import saves
+- [x] Several save slots
+- [x] Export and import saves
 
 **Comfort**
-- [ ] Volume slider
-- [ ] Adjustable game speed and pause
-- [ ] Text size and colour-blind options
+- [x] Volume slider
+- [x] Adjustable game speed and pause
+- [x] Text size and colour-blind options
 
 **Web**
-- [ ] Installable, works offline
-- [ ] Favicon, screenshots and social preview tags
+- [x] Installable, works offline
+- [x] Favicon and social preview tags
+- [ ] Gameplay screenshots for the page and the listing
 
 **Extras**
-- [ ] Achievements
-- [ ] Seed input for custom dungeons
+- [x] Achievements
+- [x] Seed input for custom dungeons
+
+Built, with the Original setting off, and clicked through in the browser: the
+Settings list, tutorial offer, map, journal, pause, save slots and the dungeon
+browser sandbox. Not yet tried by hand: swipe and rebound keys inside a level,
+the icon hold-hints, the colour-blind HUD in play, installing on a phone.
+Run `npm run precache` before every deploy (a test fails when the list is stale).
 
 ---
 

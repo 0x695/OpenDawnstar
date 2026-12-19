@@ -1,0 +1,34 @@
+/* Display options (src/display.js). Everything is scoped to body.disp-on, which
+   is only set while Original is off. */
+body.disp-on .og-phone { --u: var(--disp-u, 2.6px); }
+body.disp-on .og-phone,
+body.disp-on .og-wait,
+body.disp-on .og-card,
+body.disp-on .og-big { --t: var(--disp-text, 1); }
+body.disp-on .og-phone { font-size: calc(12 * var(--u) * var(--t)); }
+body.disp-on .og-wait { font-size: calc(13 * var(--u) * var(--t)); }
+body.disp-on .og-big { font-size: calc(14 * var(--u) * var(--t)); }
+body.disp-on .og-card { font-size: calc(10 * var(--u) * var(--t)); }
+body.disp-on .og-phone img,
+body.disp-on .og-phone canvas { image-rendering: pixelated; }
+body.disp-on .og-item { overflow-wrap: anywhere; }
+
+/* The 3D view: sized from JS, and the page widens to hold it. */
+body.disp-on #app { max-width: max(420px, calc(var(--disp-fp-w, 352px) + 40px)); }
+body.disp-on .fp-screen { max-width: var(--disp-fp-w, 352px); }
+body.disp-on .fp-screen canvas { image-rendering: pixelated; }
+@media (max-width: 560px) {
+  body.disp-on .fp-screen { max-width: var(--disp-fp-w, 352px); }
+}
+
+/* Tritanopia: yellow on blue and blue/green bars blur together, so the menus
+   turn white on a deep red. */
+body.disp-cb-tritanopia .og-phone { background: #5c1a1a; color: #fff; }
+body.disp-cb-tritanopia .og-phone .og-item { color: #fff; }
+body.disp-cb-tritanopia .og-phone .og-item.selected { background: #a33; }
+body.disp-cb-tritanopia .og-phone .og-item:disabled { color: #c9a0a0; }
+/* Deuteranopia and protanopia: yellow on blue already reads; brighten it a bit. */
+body.disp-cb-deuteranopia .og-phone,
+body.disp-cb-protanopia .og-phone { background: #1d3f6e; color: #ffe94d; }
+body.disp-cb-deuteranopia .og-phone .og-item,
+body.disp-cb-protanopia .og-phone .og-item { color: #ffe94d; }

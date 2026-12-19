@@ -209,18 +209,28 @@ export function loadQuestState() {
 // the autosave that Continue reads.
 const SLOT_PARTS = ['character', 'progress', 'quest'];
 
-export function writeSaveSlot() {
+// Slot 1 is the original's one save, stored under `slot` as it always was; the
+// extra slots offered with Original off are `slot2` to `slot5`. They exist only
+// from version 4 on, so no migration step touches them yet; a step that
+// changes the shape of a slot has to upgrade slot2..slot5 too.
+export const SAVE_SLOTS = 5;
+const slotKey = (n) => (n === 1 ? 'slot' : `slot${n}`);
+const validSlot = (n) => Number.isInteger(n) && n >= 1 && n <= SAVE_SLOTS;
+
+export function writeSaveSlot(n = 1) {
+  if (!validSlot(n)) return;
   const slot = Object.fromEntries(SLOT_PARTS.map((part) => [part, readJson(part)]));
-  localStorage.setItem(PREFIX + 'slot', JSON.stringify(slot));
+  slot.savedAt = Date.now(); // read by the slot picker only
+  localStorage.setItem(PREFIX + slotKey(n), JSON.stringify(slot));
 }
 
-export function loadSaveSlot() {
-  return readJson('slot');
+export function loadSaveSlot(n = 1) {
+  return validSlot(n) ? readJson(slotKey(n)) : null;
 }
 
-// Puts the manual save back in place of the autosave.
-export function restoreSaveSlot() {
-  const slot = loadSaveSlot();
+// Puts a manual save back in place of the autosave.
+export function restoreSaveSlot(n = 1) {
+  const slot = loadSaveSlot(n);
   if (!slot || !slot.character) return false;
   for (const part of SLOT_PARTS) {
     if (slot[part]) localStorage.setItem(PREFIX + part, JSON.stringify(slot[part]));

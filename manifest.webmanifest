@@ -1,0 +1,17 @@
+{
+  "name": "OpenDawnstar",
+  "short_name": "OpenDawnstar",
+  "description": "An open-source engine for The Elder Scrolls Travels: Dawnstar (2003). Play it in your browser.",
+  "start_url": "game.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#060d18",
+  "theme_color": "#081322",
+  "lang": "en",
+  "icons": [
+    { "src": "assets/img/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/img/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/img/icons/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

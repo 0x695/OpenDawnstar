@@ -8,6 +8,8 @@ import { resetRun, resumeGame, showDungeonSelect } from '../play.js';
 import { showClassSelect } from './creation.js';
 import { endScreen, siegeRunning } from '../sim/quest.js';
 import { COPYRIGHT } from './splash.js';
+import { settingsEntries } from '../settings.js';
+import { hasManualSave, pickSlot } from '../saves.js';
 import { showMenu, showPopup, showProgress, spaceSentences } from './ui.js';
 
 const CREDITS = [
@@ -88,6 +90,10 @@ export function showSettings(selected = null) {
         showSettings('sound');
       },
     });
+    entries.push(...settingsEntries({
+      refresh: (id) => showSettings(id),
+      back: (id) => () => showSettings(id),
+    }));
     // Not during the siege: it would be a way out of it.
     const quest = loadQuestState();
     if (hasSavedGame() && !quest?.ended && !siegeRunning(quest)) {
@@ -114,6 +120,23 @@ export function showSettings(selected = null) {
 }
 
 export async function showContinue() {
+  // With Original off, saves in the extra slots can be continued from too.
+  if (!isOriginal() && hasManualSave()) {
+    pickSlot({
+      mode: 'continue',
+      back: () => showMainMenu(1),
+      onAuto: hasSavedGame() ? continueLatest : null,
+      onPick: async (n) => {
+        if (!restoreSaveSlot(n)) return;
+        await continueLatest();
+      },
+    });
+    return;
+  }
+  await continueLatest();
+}
+
+async function continueLatest() {
   if (!hasSavedGame()) {
     showPopup(
       'Unavailable', 'No game is available for loading. Press OK to return to main menu.',

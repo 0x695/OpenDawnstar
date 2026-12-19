@@ -68,7 +68,7 @@ function buildCamp() {
 }
 
 function buildDungeon(id, data) {
-  const generated = generateLevel(id, data);
+  const generated = generateLevel(id, data, data.seeds?.[id]); // seeds: custom dungeons only
   const monsters = generated.monsters.map(({ x, y, typeId }, i) => {
     const { name, stats } = data.monsters[typeId - 1];
     const hp = Math.max(1, stats[14] & 0xFF);

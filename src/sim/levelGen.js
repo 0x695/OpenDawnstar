@@ -117,12 +117,13 @@ function lootItem(rng, grid, tier) {
   return { itemId, spellId: scroll ? grid[row][SCROLL_SPELL_COLUMN] : 0 };
 }
 
-export function generateLevel(level, data) {
+// seed: only for the custom-dungeon browser; the game always uses level * 8000.
+export function generateLevel(level, data, seed = level * 8000) {
   if (!Number.isInteger(level) || level < 2 || level > 37) {
     throw new RangeError(`level must be 2..37, got ${level}`);
   }
   const tier = TIER_BY_LEVEL[level - 2];
-  const rng = new JavaRandom(level * 8000);
+  const rng = new JavaRandom(seed);
   const tiles = Array.from({ length: SIZE }, () => new Array(SIZE).fill(WALL));
   const points = [];
 

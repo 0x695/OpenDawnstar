@@ -1,4 +1,5 @@
 // The people of the camp and the champions.
+import { track } from '../achievements.js';
 import { sfx } from '../audio.js';
 import { loadCharData, loadItemData, loadNpcStrings } from '../data.js';
 import { session } from '../session.js';
@@ -46,6 +47,7 @@ export async function showShop(npc) {
           const result = buy(player, npc.wares, id, items, lines);
           if (result.bought) {
             sfx.gold();
+            track({ type: 'shopBuy', shop: npc.id });
             persistProgress();
           }
           tell(result.message || (result.bought ? 'Purchased.' : "You can't afford that."), 0);
@@ -194,6 +196,7 @@ export async function showChampion(npc) {
   function persuade(action, selected) {
     const result = action(quest, champion, player, strings, rollDie);
     if (result.speechcraftXp) gainSkillExp(player, SPEECHCRAFT, result.speechcraftXp);
+    if (action === befriend && result.outcome >= 2) track({ type: 'befriend' });
     tell(result.text, selected);
   }
 

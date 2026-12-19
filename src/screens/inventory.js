@@ -9,8 +9,11 @@ import {
 } from '../sim/inventory.js';
 import { AILMENT_NAMES } from '../sim/effects.js';
 import { useInventoryItem } from '../sim/step.js';
+import { compareToEquipped, SORT_MODES, sortPack } from '../sim/compare.js';
+import { getSetting, setSetting } from '../settings.js';
 import { escapeHtml, showMenu } from './ui.js';
 
+const SORT_LABELS = { name: 'Name', type: 'Type', value: 'Value' };
 const ACTION_LABELS = { drop: 'Drop', equip: 'Equip', unequip: 'Unequip', learn: 'Learn', use: 'Use' };
 
 export async function showInventory(backTo, selected = 0, note = '') {
@@ -23,10 +26,23 @@ export async function showInventory(backTo, selected = 0, note = '') {
     html: note && !isOriginal() ? `<p class="og-footer" role="status">${escapeHtml(note)}</p>` : '',
     back: backTo,
     selected,
-    entries: itemList(player, items).map(({ slot, label }) => ({
-      label,
-      onSelect: () => showItem(backTo, slot),
-    })),
+    entries: [
+      ...itemList(player, items).map(({ slot, label }) => ({
+        label,
+        onSelect: () => showItem(backTo, slot),
+      })),
+      // Not in the original: reorders the pack, so it stays off with Original on.
+      ...(isOriginal() || player.inventory.length < 2 ? [] : [{
+        label: 'Sort by ' + SORT_LABELS[getSetting('sortMode', 'name')],
+        onSelect: () => {
+          const mode = getSetting('sortMode', 'name'); // the next tap sorts by the following one
+          setSetting('sortMode', SORT_MODES[(SORT_MODES.indexOf(mode) + 1) % SORT_MODES.length]);
+          sortPack(player, items, mode);
+          persistProgress();
+          showInventory(backTo, player.inventory.length, 'Sorted by ' + SORT_LABELS[mode].toLowerCase() + '.');
+        },
+      }]),
+    ],
   });
 }
 
@@ -39,7 +55,11 @@ async function showItem(backTo, slot) {
   }
   showMenu({
     title: 'Item',
-    prompt: [...detail.lines, ...(detail.equipped && !isOriginal() ? ['Equipped.'] : [])].join('\n'),
+    prompt: [
+      ...detail.lines,
+      ...(detail.equipped && !isOriginal() ? ['Equipped.'] : []),
+      ...(isOriginal() ? [] : compareToEquipped(session.player, slot, items)?.lines ?? []),
+    ].join('\n'),
     back: () => showInventory(backTo, slot),
     entries: detail.actions.map((action) => ({
       label: ACTION_LABELS[action],
