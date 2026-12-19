@@ -47,6 +47,7 @@ export async function showClueLog(backTo, selected = 0) {
   const strings = await loadNpcStrings();
   showMenu({
     title: 'Clue Log',
+    prompt: '\u00a0',
     back: backTo,
     selected,
     entries: CLUE_LOG_ENTRIES.map((label, i) => ({
@@ -88,9 +89,7 @@ export async function showReveal(backTo) {
   showPopup(screens.title, screens.warning, () => showMenu({
     title: screens.title,
     prompt: screens.question,
-    back: backTo,
-    backLabel: 'No',
-    entries: [{ label: 'Yes', onSelect: whom }],
+    entries: [{ label: 'Yes', onSelect: whom }, { label: 'No', onSelect: backTo }],
   }));
 }
 
@@ -106,7 +105,7 @@ export async function saveGameAction() {
 export function loadGameAction(backTo) {
   const slot = loadSaveSlot();
   if (!slot) {
-    showPopup('Unavailable', 'No saved game found.', backTo);
+    showPopup('Unavailable', 'No game is available for loading. Press OK to return to main menu.', backTo);
     return;
   }
   const load = async () => {

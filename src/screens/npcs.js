@@ -38,7 +38,7 @@ export async function showShop(npc) {
   function buyList() {
     showMenu({
       title: npc.name,
-      prompt: `Buy What? ${gold()}`,
+      prompt: 'Buy What?',
       back: () => menu(0),
       entries: shopStock(npc.wares, items).map(({ id, name, price }) => ({
         label: `${name} (${price})`,
@@ -70,7 +70,7 @@ export async function showShop(npc) {
     }
     showMenu({
       title: npc.name,
-      prompt: `Sell What? ${gold()}`,
+      prompt: 'Sell What?',
       back: () => menu(1),
       entries: list.map(({ slot, label }) => ({
         label,
@@ -81,11 +81,12 @@ export async function showShop(npc) {
             return;
           }
           showMenu({
-            title: 'Confirm',
+            title: npc.name,
             prompt: result.message,
-            back: sellMenu,
-            backLabel: 'No',
-            entries: [{ label: 'Yes', onSelect: () => sold(sell(player, slot, items, { confirmed: true })) }],
+            entries: [
+              { label: 'No', onSelect: sellMenu },
+              { label: 'Yes', onSelect: () => sold(sell(player, slot, items, { confirmed: true })) },
+            ],
           });
         },
       })),
@@ -214,8 +215,9 @@ export async function showChampion(npc) {
       tell(NOTHING_TO_GIVE, 1);
       return;
     }
-    const entries = carried.map(({ slot, label }) => ({
-      label,
+    // The original writes "E:" with no space here, unlike the inventory list.
+    const entries = carried.map(({ slot, name, equipped }) => ({
+      label: `${equipped ? 'E:' : ''}${name}`,
       onSelect: () => {
         const result = give(quest, champion, slot, player, items, strings);
         if (result.given) sfx.gold();
@@ -248,7 +250,6 @@ export async function showChampion(npc) {
       title: npc.name,
       prompt: 'Warp to camp',
       back: () => menu(5),
-      backLabel: 'No',
       entries: [{
         label: 'Yes',
         onSelect: () => {
@@ -256,7 +257,7 @@ export async function showChampion(npc) {
           movePlayer(championWarp());
           leave();
         },
-      }],
+      }, { label: 'No', onSelect: () => menu(5) }],
     });
   }
 

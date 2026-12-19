@@ -80,9 +80,11 @@ The original runs on a 4 ticks per second clock; ours is turn-based.
 - [x] Bottom-panel action icons that change with what's ahead
 - [x] Message popups in the view
 - [x] Menus, intro, splash and death screens matching the original
-- [ ] Compare screen by screen with original screenshots (only the in-game
-      view has screenshots so far; menus, intro, splash and death were matched
-      against the original's drawing code)
+- [x] Compare screen by screen with original screenshots. Every screen
+      reachable in the emulator was compared and fixed (see
+      `docs/spec/screens.md`). Game Over, Credits, Victory!, the champion
+      menus and both armour shops were captured too. Only Level Up is
+      matched to the drawing code alone.
 
 ### 1.7 Original vs. added
 

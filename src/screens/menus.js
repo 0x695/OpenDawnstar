@@ -15,7 +15,8 @@ const CREDITS = [
   'Art: Mark Jones',
   'Programming: Marc Ilgen, Roland Kemp',
   'Technical Director: Andrew Friedman',
-  '(C) 2003 Vir2L Studios, a ZeniMax Media company. The Elder Scrolls and Vir2L are '
+  // "Studos" is the original's own typo on this screen.
+  '(C) 2003 Vir2L Studos, a ZeniMax Media company. The Elder Scrolls and Vir2L are '
     + 'registered trademarks of ZeniMax Media Inc. All rights reserved.',
 ].join('\n');
 
