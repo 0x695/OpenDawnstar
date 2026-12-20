@@ -108,3 +108,18 @@ test('death clears everything', () => {
   assert.deepEqual(fx.activeEffects(player), {});
   assert.ok(!player.combatStarted && !player.increaseHarm && !player.starFrost && !player.safeCamp);
 });
+
+test('Troll Thirst and Glacier Curse wear off after 30 seconds', () => {
+  const player = makePlayer({ hp: 100, ailments: (1 << 3) | (1 << 4), trollThirstMs: 3000, glacierCurseMs: 2000 });
+  for (let i = 0; i < 3; i++) fx.tickSecond(player);
+  assert.equal(player.ailments & (1 << 4), 0, 'curse gone');
+  assert.notEqual(player.ailments & (1 << 3), 0, 'thirst still on');
+  for (let i = 0; i < 2; i++) fx.tickSecond(player);
+  assert.equal(player.ailments, 0);
+  // A save without timers starts the count at 30 s.
+  const old = makePlayer({ ailments: 1 << 3 });
+  for (let i = 0; i < 30; i++) fx.tickSecond(old);
+  assert.notEqual(old.ailments, 0);
+  fx.tickSecond(old);
+  assert.equal(old.ailments, 0);
+});

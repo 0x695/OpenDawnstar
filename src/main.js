@@ -7,7 +7,12 @@ import './features.js';
 
 async function boot() {
   const { classStats } = await loadCharData();
-  migrateSaves({ classStats });
+  // Damaged saves must never stop the game from starting.
+  try {
+    migrateSaves({ classStats });
+  } catch (error) {
+    console.warn('Could not upgrade the saved data:', error);
+  }
   loadMutePref();
   await showSplash(showMainMenu);
 }

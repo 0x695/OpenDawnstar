@@ -61,10 +61,11 @@ test('monster critical damages, trains nothing and may inflict', () => {
   assert.equal(player.ailments, 2);
 });
 
-test('a blow through a successful player roll trains the weapon skill', () => {
+test('a blow through a successful player roll trains the armour skill', () => {
   const result = combat.monsterAttack(makePlayer(), row, script(20, 10));
   assert.equal(result.outcome, 2);
-  assert.equal(result.skillGain, 8);
+  assert.equal(result.skillGain, 5);
+  assert.equal(combat.monsterAttack(makePlayer({ equipped: [null, null, null, null, null, null] }), row, script(20, 10)).skillGain, null);
   assert.equal(combat.monsterAttack(makePlayer(), row, script(100, 1)).damage, 0);
 });
 
@@ -76,4 +77,10 @@ test('timed ailments, kill heal and cooldown', () => {
   assert.equal(player.hp, 25);
   assert.equal(combat.attackReady(499), false);
   assert.equal(combat.attackReady(500), true);
+});
+
+test('the melee roll uses the attack skill, not the weapon damage', () => {
+  const player = makePlayer();
+  assert.equal(combat.attackSkill(player), 5);
+  assert.equal(combat.attackSkill(makePlayer({ equipped: [null, null, null, null, null, null] })), 0);
 });

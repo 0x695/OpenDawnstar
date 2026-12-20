@@ -122,7 +122,8 @@ function monsterTick(state, elapsedMs, roll, events) {
       width: level.size,
       height: level.size,
       isOpen: (x, y) => !(level.tiles[x][y] & (WALL | NPC | PORTAL)),
-      stairDirs: [1, 2, 3, 4].filter((dir) => world.data.geom[pos.level - 1][dir - 1] >= 0),
+      // The level's own openings (geom columns 4 and 5), not its neighbours.
+      stairDirs: world.data.geom[pos.level - 1].slice(4, 6).filter((dir) => dir >= 1 && dir <= 4),
       monsters: level.monsters.filter((m) => m.alive),
     },
   };

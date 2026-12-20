@@ -83,11 +83,14 @@ export function createQuest(roll, { traitor } = {}) {
   };
 }
 
-// A level-up forgets every conversation. Heard rumors and asked questions stay.
+// A level-up lets every champion be befriended and threatened again (NpcLogic.b
+// in the original zeroes only those two states). Aid points, the attempt
+// counters, first visits, heard rumors and Eustacia's greeting stay.
 export function onLevelUp(quest) {
-  quest.champions = CHAMPION_NAMES.map(freshChampion);
-  quest.eustaciaFirstVisit = true;
-  quest.deathGreeting = false;
+  for (const champion of quest.champions) {
+    champion.befriend = 0;
+    champion.threaten = 0;
+  }
 }
 
 // Call for each step that changes tile (forward, back or strafe, not turns).
@@ -183,8 +186,8 @@ function persuade(quest, champion, player, bonus, roll) {
       { rank, attrBonus: i === SPEECHCRAFT ? player.attrBonus?.[PERSONALITY] ?? 0 : 0 }
     )),
   };
-  // The befriend state is the difficulty of both actions.
-  const diff = skillValue(fighter, SPEECHCRAFT, true) + bonus - quest.champions[champion].befriend;
+  // The number of earlier attempts (never reset) is the difficulty of both actions.
+  const diff = skillValue(fighter, SPEECHCRAFT, true) + bonus - quest.champions[champion].interactions;
   const clamp = (v) => Math.min(Math.max(v, 10), 95);
   const atk = clamp(20 + Math.trunc(player.attrs[PERSONALITY] / 2) + 5 * diff);
   return rollOutcome(atk, clamp(20 - 5 * diff), roll);

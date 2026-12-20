@@ -130,7 +130,7 @@ if o >= 2: weapon skill gains 1 experience
 
 - `weaponDamage`: Doom Hammer gives `5 + skillValue(4)`; else Daedric Weapon gives `20 + skillValue(3)`; else item column 3 of the weapon (0 if none). Then Frenzy adds `10 + skillValue(1)`, and the Increase Harm buff adds 25.
 - `attackAccuracy`: with Daedric or Doom Hammer, the bonus of the best among skills 0, 2, 8, 12; else the bonus of the weapon's skill (axe 0, blunt 2, long sword 8, other 12); 20 unarmed.
-- The player's weapon skill rank does not enter the melee roll, only the bonus column.
+- The melee roll's difference is the attack skill (weapon-type skill rank plus attribute bonus, plus Alteration under Dragon Combat; Player.d(true)) minus the monster's column 7, capped by its column 2. Weapon damage does not enter the roll. The bonus column sets the chance.
 - Blood Spirit adds a second hit of `floor(max(amount,4) * mon[14] / 100)`. UNCERTAIN whether that damage persists.
 - Grievous Harm: each non-miss attack and each cast costs `max(1, floor(2*maxHP/100))` HP.
 
@@ -150,7 +150,7 @@ power   = max(mon[5] - defence, 4)
 damage  = floor(power * playerMaxHP / 100); HP floors at 0
 ```
 
-- If the player's roll succeeded but the monster still hit, the player's WEAPON skill gains experience.
+- If the player's roll succeeded but the monster still hit, the player's ARMOUR skill (heavy armour 5, else 7; none without body armour) gains experience.
 - On outcome 3, with `R(100) <= 30` and `mon[11] > 0`, the player gets ailment `mon[11]`. Snow Mirage also spawns 3 monsters; Troll Thirst and Glacier Curse start 30000 ms timers.
 - `armorValue = floor((4*s1 + 2*s2 + 2*s3 + s4 + s5) / 10)` over item column 3 of slots 1-5; plus `10 + skillValue(1)` with Shield; plus `10 + skillValue(6)` with Sanctuary; plus 15 with Increase Armor.
 

@@ -309,10 +309,11 @@ champion can show B if the traitor's B flag has the same `(what, whom)`.
 
 ## 7. Resets (`Shop.reset`, `Player.levelUp`, `Player.resetState`)
 
-A level-up resets all champion and Eustacia conversation state: every `firstVisit` true, all `aid` 0,
-`befriendState`, `threatenState`, `interactions` 0, `deathGreeting` false. Consequences: unspent aid
-is lost, Warp offers no champion until revisited, and Eustacia replays her introduction with
-`rumorStep` back to 0. Event flags (rumors seen, questions asked) survive.
+A level-up resets only each champion's `befriendState` and `threatenState` to 0 (`NpcLogic.b` in the
+three decompiles). Aid points, `interactions`, `firstVisit`, Eustacia's introduction and `rumorStep`,
+`deathGreeting` and the event flags all survive. Befriend and Threaten difficulty is reduced by the
+`interactions` counter (attempts so far), not by the befriend state. (Corrected after a QA comparison with
+the decompiles; the first version of this spec read it as a wider reset.)
 
 A new game also rolls `traitor = R(4) - 1` (at class selection), and clears flags and suspicion.
 

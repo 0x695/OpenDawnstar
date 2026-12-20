@@ -81,7 +81,7 @@ const giftPointsOf = (id) => GIFT_IDS.find(([first, last]) => id >= first && id 
 // by slot. A worn item could be missing from the inventory (death removed it
 // there but left it worn), so worn items are collected first.
 function upgradeInventory(character, conjured) {
-  const carried = (character.inventory || []).map((it) => it.index + 1);
+  const carried = (character.inventory || []).filter((it) => Number.isInteger(it?.index)).map((it) => it.index + 1);
   const worn = [];
   for (const index of character.equipped || []) {
     if (index === null || index === undefined) continue;
@@ -145,6 +145,8 @@ export function migrateSaves(data) {
   let version = Number(localStorage.getItem(PREFIX + 'version')) || 0;
   // A save from a newer build is left alone.
   if (version >= SAVE_VERSION) return;
+  // A hand-edited version (negative, fractional) starts from the nearest step.
+  version = Math.max(0, Math.floor(version));
   for (; version < SAVE_VERSION; version++) MIGRATIONS[version]({ roll: randomRoll, ...data });
   localStorage.setItem(PREFIX + 'version', String(SAVE_VERSION));
 }
@@ -174,11 +176,14 @@ export function saveCharacter(character) {
 }
 
 export function loadCharacter() {
-  return readJson('character');
+  const saved = readJson('character');
+  return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : null;
 }
 
 export function hasSavedGame() {
-  return !!localStorage.getItem(PREFIX + 'character');
+  // A damaged record counts as no saved game.
+  const saved = readJson('character');
+  return Boolean(saved) && typeof saved === 'object' && !Array.isArray(saved);
 }
 
 // Progress: position, and per level which monsters are

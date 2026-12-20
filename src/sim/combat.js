@@ -76,6 +76,18 @@ export function attackAccuracy(player) {
   return index === null ? 20 : player.skills[index].bonus;
 }
 
+// The original's Player.d(true): the skill that decides a melee swing. Weapon
+// skill with its attribute bonus (plus Alteration under Dragon Combat), never
+// the weapon's damage value.
+export function attackSkill(player) {
+  if (active(player, 14)) return 5 + skillValue(player, 4);
+  if (active(player, 6)) return skillValue(player, bestWeaponSkill(player), true);
+  const index = equippedWeaponSkill(player);
+  let value = index === null ? 0 : skillValue(player, index, true);
+  if (active(player, 5)) value += skillValue(player, 1);
+  return value;
+}
+
 export function weaponDamage(player) {
   let damage;
   if (active(player, 14)) damage = 5 + skillValue(player, 4);
@@ -109,7 +121,7 @@ const percentOf = (amount, max) => Math.trunc(amount * max / 100);
 // The caller checks the cooldown (attackReady) and that there is a target.
 export function playerAttack(player, monster, row, roll) {
   const marks = monster.marks ?? {};
-  let diff = Math.min(weaponDamage(player) - row[7], row[2]);
+  let diff = Math.min(attackSkill(player) - row[7], row[2]);
   if (active(player, 10)) {
     if (!marks.righteousness) player.effects[10] = 0;
     else diff += marks.righteousness;
@@ -171,8 +183,9 @@ export function monsterAttack(player, row, roll) {
   const defence = armorValue(player) * (outcome === 1 ? 2 : 1);
   result.damage = percentOf(Math.max(row[5] - defence, 4), player.maxHp);
   player.hp = Math.max(player.hp - result.damage, 0);
-  // The player's roll succeeded but the blow landed: the WEAPON skill learns.
-  if (playerOk) result.skillGain = weaponSkillIndex(player);
+  // The player's roll succeeded but the blow landed: the ARMOUR skill learns
+  // (Player.x() in the original); nothing without body armour.
+  if (playerOk) result.skillGain = index;
 
   if (outcome === 3 && roll(100) <= 30 && row[11] > 0) {
     result.ailment = row[11];

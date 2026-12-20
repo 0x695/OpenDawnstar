@@ -102,10 +102,14 @@ export function grievousHarm(player) {
   return loss;
 }
 
-// Ailments never expire by themselves; only the drains happen here.
+// Troll Thirst and Glacier Curse wear off after 30 s (GameCanvas.e in the
+// original); the other ailments stay until cured. The drains happen here too.
+// A save from before the timers existed starts the count when it next ticks.
 function tickAilments(player) {
   if (hasAilment(player, AILMENT.TROLL_THIRST)) {
     hurt(player, Math.trunc(2 * player.maxHp / 100));
+    player.trollThirstMs = (player.trollThirstMs ?? 30000) - 1000;
+    if (player.trollThirstMs < 0) player.ailments &= ~(1 << (AILMENT.TROLL_THIRST - 1));
   }
   if (hasAilment(player, AILMENT.GLACIER_CURSE)) {
     const tenth = Math.trunc(player.maxMagicka / 10);
@@ -114,6 +118,8 @@ function tickAilments(player) {
       player.magicka = 0;
       hurt(player, tenth);
     }
+    player.glacierCurseMs = (player.glacierCurseMs ?? 30000) - 1000;
+    if (player.glacierCurseMs < 0) player.ailments &= ~(1 << (AILMENT.GLACIER_CURSE - 1));
   }
 }
 

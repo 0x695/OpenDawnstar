@@ -228,15 +228,16 @@ test('only the traitor lies: the second new question, then one in five', () => {
   assert.deepEqual(q.clueLog(state, 0, strings).lines, [truth]);
 });
 
-test('a level-up resets conversations but keeps what was learned', () => {
+test('a level-up lets champions be befriended again but keeps what was learned', () => {
   const state = quest();
   state.champions[0] = { firstVisit: false, aid: 3, befriend: 1, threaten: 2, interactions: 4 };
   state.flags[0] = true;
   state.suspicion = 2;
   state.eustaciaFirstVisit = false;
   q.onLevelUp(state);
-  assert.deepEqual(state.champions[0], q.createQuest(script(1)).champions[0]);
-  assert.deepEqual([state.flags[0], state.suspicion, state.eustaciaFirstVisit], [true, 2, true]);
+  // Only the befriend and threaten states reset (NpcLogic.b in the original).
+  assert.deepEqual(state.champions[0], { firstVisit: false, aid: 3, befriend: 0, threaten: 0, interactions: 4 });
+  assert.deepEqual([state.flags[0], state.suspicion, state.eustaciaFirstVisit], [true, 2, false]);
 });
 
 test('a correct accusation happens once, grants the StarFrost and starts the waves', () => {

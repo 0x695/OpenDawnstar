@@ -21,7 +21,7 @@ function showBadge() {
   if (badgeTimer || typeof document === 'undefined') return;
   const el = document.createElement('div');
   el.id = 'seed-badge';
-  el.style.cssText = 'position:fixed;right:8px;top:52px;z-index:9998;background:#600;color:#fff;'
+  el.style.cssText = 'position:fixed;right:4px;bottom:4px;z-index:9998;background:#600;color:#fff;'
     + 'font:bold 12px sans-serif;padding:3px 8px;border-radius:3px;pointer-events:none';
   document.body.appendChild(el);
   const tick = () => {
@@ -34,7 +34,7 @@ function showBadge() {
 }
 
 export function showSeedEntry(back, seedText = '', depth = 2) {
-  const KEY = 'display:inline-block;width:calc(26*var(--u));text-align:center;padding:0';
+  const KEY = 'display:inline-block;width:calc(25*var(--u));text-align:center;padding:0';
   const shown = seedText || '0';
   const keys = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((d) => `<button class="og-item seed-key" style="${KEY}" data-d="${d}">${d}</button>`).join('');
   renderPhone('Custom Dungeon', `

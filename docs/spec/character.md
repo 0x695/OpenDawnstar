@@ -124,7 +124,7 @@ diff = min(armorSkillValue - mon[4], mon[2])        armor skill: heavy if cuiras
 hitChance = clampP(mon[3] - 5*diff); dodge = clampP(evasion + 5*diff)   evasion = armor skill cap, else 20
 outcome as in 2.3 (0 = only the dodge roll succeeds)
 if outcome != 0: armor = armorValue (x2 if outcome 1); HP -= max(mon[5]-armor, 4)*HPmax/100
-  if the dodge roll succeeded: 1 XP to the current WEAPON skill
+  if the dodge roll succeeded: 1 XP to the ARMOUR skill (Player.x())
 ```
 No critical multiplier. Armor skills gain no combat XP.
 

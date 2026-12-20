@@ -2,23 +2,28 @@
 // on the first New Game with Original off; replayable from Settings.
 import { getSetting, registerSettingsEntries, setSetting } from '../settings.js';
 import { isOriginal } from '../save.js';
+import { getBindings, keyName } from '../controls.js';
 import { showMenu } from './ui.js';
 
-export const TUTORIAL_PAGES = [
+// The text names the keys the player has bound (the defaults unless changed).
+const keysOf = (id) => getBindings()[id].map(keyName).join(' or ');
+export const tutorialPages = () => [
   ['Moving', 'Up/Down or W/S walk, Left/Right or A/D turn, Q/E strafe. On a phone use the arrow pad below the screen.'],
-  ['Attack and use', 'Space or 1 attacks what is ahead, or opens chests and talks to people. Tap the icons on the bottom panel too.'],
-  ['Spells', '3 or F casts your spell, 5 or R picks the next one. Spells cost magicka; learn more from scrolls.'],
-  ['Camp', '0 or C makes camp to rest and manage your pack. Monsters stay away only inside the camp.'],
-  ['Options', 'O opens Options: inventory, character and spells. Hold an icon to see what it does.'],
+  ['Attack and use', `${keysOf('attack')} attacks what is ahead; ${keysOf('act')} acts on it, opening chests and talking to people. Tap the icons on the bottom panel too.`],
+  ['Spells', `${keysOf('cast')} casts your spell, ${keysOf('cycle')} picks the next one. Spells cost magicka; learn more from scrolls.`],
+  ['Camp', `${keysOf('camp')} makes camp to rest and manage your pack. Monsters stay away only inside the camp.`],
+  ['Options', `${keysOf('options')} opens Options: inventory, character and spells. Hold an icon to see what it does.`],
 ];
+export const TUTORIAL_PAGES = tutorialPages();
 
 // done runs after the last page, or at once if the player skips.
 export function showTutorial(done, page = 0) {
   setSetting('tutorialSeen', true);
-  const [title, text] = TUTORIAL_PAGES[page];
-  const last = page === TUTORIAL_PAGES.length - 1;
+  const pages = tutorialPages();
+  const [title, text] = pages[page];
+  const last = page === pages.length - 1;
   showMenu({
-    title: `Tutorial ${page + 1}/${TUTORIAL_PAGES.length}`,
+    title: `Tutorial ${page + 1}/${pages.length}`,
     prompt: `${title}\n${text}`,
     kind: 'message',
     ok: () => (last ? done() : showTutorial(done, page + 1)),

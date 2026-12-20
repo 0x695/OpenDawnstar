@@ -8,6 +8,7 @@ import { resetRun, resumeGame, showDungeonSelect } from '../play.js';
 import { showClassSelect } from './creation.js';
 import { endScreen, siegeRunning } from '../sim/quest.js';
 import { COPYRIGHT } from './splash.js';
+import { session } from '../session.js';
 import { settingsEntries } from '../settings.js';
 import { hasManualSave, pickSlot } from '../saves.js';
 import { showMenu, showPopup, showProgress, spaceSentences } from './ui.js';
@@ -23,6 +24,7 @@ const CREDITS = [
 ].join('\n');
 
 export function showMainMenu(selected = 0) {
+  session.sandbox = null; // a custom dungeon ends when its player is back at the title
   // Settings is not in the original, so it comes after its five entries.
   const items = [
     ['New Game', showClassSelect],
