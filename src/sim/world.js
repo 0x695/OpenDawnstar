@@ -226,11 +226,10 @@ export function lookAhead(world, pos, dir = pos.facing) {
 // One step in direction dir. Stepping back keeps the facing and, unlike a step
 // forward, starts no encounter.
 export function step(world, pos, dir = pos.facing, back = false) {
-  const { at, monster, chest, npc } = lookAhead(world, pos, dir);
+  const { at, monster, npc } = lookAhead(world, pos, dir);
   const blocked = { kind: 'blocked' };
   if (!at) return blocked;
   if (monster) return back ? blocked : { kind: 'monster', monster };
-  if (chest && !back) return { kind: 'chest', chest };
   if (npc) return back ? blocked : { kind: 'npc', npc };
   const next = { ...at, facing: pos.facing };
   if (world.level(at.level).tiles[at.x][at.y] & PORTAL) {

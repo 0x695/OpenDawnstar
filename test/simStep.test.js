@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { TICK_MS, createSim, step, useInventoryItem, waitDead } from '../src/sim/step.js';
 import { createQuest } from '../src/sim/quest.js';
 import { createPlayer } from '../src/sim/player.js';
-import { BAG, CHEST, WALL, createWorld, flagsAt, worldChanges } from '../src/sim/world.js';
+import { BAG, CHEST, PORTAL, WALL, createWorld, flagsAt, worldChanges } from '../src/sim/world.js';
 import { readData } from './helpers.js';
 
 const monsterFile = readData('monstersin.json');
@@ -159,20 +159,49 @@ test('spell effects run out by the second, taking the conjured blade', () => {
   assert.deepEqual(sim.player.inventory, []);
 });
 
-test('walking into or acting on a chest empties it into the pack, without gold', () => {
-  for (const request of [{ act: true }, { move: 'forward' }]) {
-    const sim = makeSim();
-    const chest = { id: 'c0', x: 10, y: 9, itemIndex: 0, spellId: 0, opened: false };
-    sim.world.level(2).chests.push(chest);
-    sim.world.level(2).tiles[10][9] = CHEST;
-    const { gold } = sim.player;
-    assert.ok(types(tick(sim, request)).includes('chestOpened'));
-    assert.equal(chest.opened, true);
-    assert.deepEqual(sim.player.inventory.map((e) => e.id), [1]);
-    assert.equal(sim.player.gold, gold);
-    assert.equal(sim.popup.lines[0], 'Hatchet');
-    assert.equal(sim.pos.y, 10);
-  }
+function addChest(sim, x, y) {
+  const chest = { id: 'c0', x, y, itemIndex: 0, spellId: 0, opened: false };
+  sim.world.level(2).chests.push(chest);
+  sim.world.level(2).tiles[x][y] = CHEST;
+  return chest;
+}
+
+test('acting on a chest empties it into the pack, without gold', () => {
+  const sim = makeSim();
+  const chest = addChest(sim, 10, 9);
+  const { gold } = sim.player;
+  assert.ok(types(tick(sim, { act: true })).includes('chestOpened'));
+  assert.equal(chest.opened, true);
+  assert.deepEqual(sim.player.inventory.map((e) => e.id), [1]);
+  assert.equal(sim.player.gold, gold);
+  assert.equal(sim.popup.lines[0], 'Hatchet');
+  assert.equal(sim.pos.y, 10);
+});
+
+test('a step that faces a chest names it, and stepping on it leaves it shut', () => {
+  const sim = makeSim();
+  const chest = addChest(sim, 10, 8);
+  tick(sim, { move: 'forward' });
+  assert.equal(sim.popup.lines[0], 'Chest');
+  assert.ok(!types(tick(sim, { move: 'forward' })).includes('chestOpened'));
+  assert.equal(sim.pos.y, 8);
+  assert.equal(chest.opened, false);
+});
+
+test('walking into a person neither moves nor talks', () => {
+  const sim = makeSim();
+  sim.world.level(2).npcs.push({ id: 'n', name: 'N', x: 10, y: 9, type: 'peddler' });
+  assert.ok(!types(tick(sim, { move: 'forward' })).includes('interact'));
+  assert.equal(sim.pos.y, 10);
+});
+
+test('a bag on the warp square is collected before the warp', () => {
+  const sim = makeSim();
+  sim.world.level(2).tiles[10][9] = PORTAL;
+  sim.world.level(2).bags = [{ x: 10, y: 9, fromPlayer: true, items: [{ id: 52, byte: 0, uid: 0 }] }];
+  assert.ok(types(tick(sim, { move: 'forward' })).includes('pickedUp'));
+  assert.equal(sim.pos.level, 1);
+  assert.deepEqual(sim.player.inventory.map((e) => e.id), [52]);
 });
 
 test('a full pack turns the chest into a bag, which is saved', () => {

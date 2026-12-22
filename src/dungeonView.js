@@ -26,7 +26,7 @@ export function mountDungeonView(container, opts) {
   container.innerHTML = `
     <div class="screen">
       <h1 id="dg-title"></h1>
-      <p class="sub" style="opacity:.65">Arrow keys / WASD to move. Face a red tile and press Space or 1 to attack, 3 or F to cast, 5 or R to change spell, 0 or C to camp. Walk into gold tiles for chests, and over brown ones for dropped items.</p>
+      <p class="sub" style="opacity:.65">Arrow keys / WASD to move. Face a red tile and press Space or 1 to attack, 3 or F to cast, 5 or R to change spell, 0 or C to camp. Face a gold tile and press Space or 1 to open the chest, and walk over brown ones for dropped items.</p>
       <canvas id="dg-canvas" style="width:100%;image-rendering:pixelated;border:1px solid #4a3c28;display:block;margin:0 auto;"></canvas>
       <div class="hud-line" id="dg-status"></div>
       <div class="touch-pad">

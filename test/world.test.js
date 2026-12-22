@@ -82,11 +82,8 @@ test('champions stand in their levels and not in camp', () => {
 
 test('a camp portal returns to camp and marks the spot', () => {
   const world = createWorld(data);
-  // Level 2's portal at (17,24) also holds a chest, which comes first.
+  // Level 2's portal at (17,24) also holds a chest, which is walked over.
   const beside = { level: 2, x: 17, y: 25, facing: 1 };
-  const first = step(world, beside);
-  assert.equal(first.kind, 'chest');
-  first.chest.opened = true;
   assert.deepEqual(step(world, beside), {
     kind: 'portal', pos: { ...RETURN_POINT }, mark: { level: 2, x: 17, y: 24, facing: 1 },
   });

@@ -130,10 +130,10 @@ Phase 1 behaviour.
 - [x] Achievements
 - [x] Seed input for custom dungeons
 
-Built, with the Original setting off, and clicked through in the browser: the
-Settings list, tutorial offer, map, journal, pause, save slots and the dungeon
-browser sandbox. Not yet tried by hand: swipe and rebound keys inside a level,
-the icon hold-hints, the colour-blind HUD in play, installing on a phone.
+Built, with the Original setting off, and clicked through in the browser,
+including rebound keys, swipe (synthetic touch events), icon hold-hints and the
+colour-blind bars. Not yet tried: a real phone (gestures, installing) and
+offline play.
 Run `npm run precache` before every deploy (a test fails when the list is stale).
 
 ---

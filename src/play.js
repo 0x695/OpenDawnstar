@@ -1,5 +1,5 @@
 import {
-  saveCharacter, loadCharacter, saveProgress, loadProgress, damageScale,
+  saveCharacter, loadCharacter, isPlayerRecord, saveProgress, loadProgress, damageScale,
   saveQuestState, loadQuestState, isOriginal,
 } from './save.js';
 import {
@@ -30,7 +30,7 @@ import { showSeedEntry } from './screens/seed.js';
 export function ensurePlayer() {
   if (session.player) return session.player;
   const player = loadCharacter();
-  if (!player) return null;
+  if (!isPlayerRecord(player)) return null;
   // Saved at the moment of a lethal drain: wake up healed.
   if (player.hp <= 0) player.hp = player.maxHp;
   session.player = player;
@@ -279,7 +279,7 @@ export function mountDungeon() {
 export async function enterCustomDungeon(level, seed) {
   resetRun();
   const saved = loadCharacter();
-  if (!saved) return;
+  if (!isPlayerRecord(saved)) return;
   const [geom, monsters, items, drops, spells] = await Promise.all(
     [loadGeomData(), loadMonsterData(), loadItemData(), loadDropData(), loadSpellData()]);
   if (saved.hp <= 0) saved.hp = saved.maxHp;

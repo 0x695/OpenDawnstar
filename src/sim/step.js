@@ -325,6 +325,9 @@ function cast(state, roll, events) {
 
 function arrive(state, result, events) {
   const from = state.pos.level;
+  // A bag on the warp square is collected before the warp.
+  const landed = result.kind === 'portal' ? result.mark : result.pos;
+  const { picked, message } = pickUpBag(state.world, state.player, landed);
   if (result.kind === 'portal') state.player.warpMark = result.mark;
   state.pos = result.pos;
   onPlayerStepped(state.quest);
@@ -333,7 +336,6 @@ function arrive(state, result, events) {
   if (changedLevel) showMessage(state.popup, namedMessage(levelName(result.pos.level)));
   events.push({ type: 'moved', changedLevel, portal: result.kind === 'portal' });
 
-  const { picked, message } = pickUpBag(state.world, state.player, state.pos);
   if (message) showMessage(state.popup, message);
   if (picked.length) events.push({ type: 'pickedUp', picked });
 }
@@ -365,15 +367,15 @@ function move(state, request, events) {
   const dir = back ? turned(state.pos.facing, 2) : state.pos.facing;
   const result = worldStep(state.world, state.pos, dir, back);
   if (result.kind === 'move' || result.kind === 'portal') arrive(state, result, events);
-  else {
-    // Walking into a chest or a person opens it.
-    if (result.kind === 'chest') {
-      openChestAt(state, lookAhead(state.world, state.pos, dir).at, result.chest, events);
-    }
-    if (result.kind === 'npc') events.push({ type: 'interact', npc: result.npc });
-    if (typeof request === 'number') events.push({ type: 'moved', changedLevel: false, portal: false });
-  }
+  else if (typeof request === 'number') events.push({ type: 'moved', changedLevel: false, portal: false });
   return true;
+}
+
+// A step or turn that leaves a chest ahead names it. Only the action opens it.
+function moveAndLook(state, request, events) {
+  const acted = move(state, request, events);
+  if (canMove(state.player) && lookAhead(state.world, state.pos).chest) showMessage(state.popup, MESSAGES.chest);
+  return acted;
 }
 
 function takeRequest(state, roll, events) {
@@ -389,7 +391,7 @@ function takeRequest(state, roll, events) {
   if (take('cycle')) return cycle(state);
   if (take('attack')) return attack(state, roll, events);
   const request = take('move');
-  return request ? move(state, request, events) : false;
+  return request ? moveAndLook(state, request, events) : false;
 }
 
 // Using an item from the pack, between ticks. Returns null if it cannot be

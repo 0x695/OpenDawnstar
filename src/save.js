@@ -180,10 +180,21 @@ export function loadCharacter() {
   return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : null;
 }
 
+// Whether a stored record holds everything the rules read every tick. A
+// damaged or hand-edited one would load into a frozen view.
+export function isPlayerRecord(record) {
+  if (!record || typeof record !== 'object') return false;
+  const numbers = ['level', 'gold', 'hp', 'maxHp', 'magicka', 'maxMagicka', 'fatigue', 'maxFatigue'];
+  const lists = ['attrs', 'skillPairs', 'spellDurations', 'knownSpellIds', 'inventory'];
+  return numbers.every((key) => Number.isFinite(record[key]))
+    && lists.every((key) => Array.isArray(record[key]))
+    && record.skillPairs.length === 14 && record.skillPairs.every(Array.isArray)
+    && record.inventory.every((entry) => Number.isInteger(entry?.id));
+}
+
 export function hasSavedGame() {
   // A damaged record counts as no saved game.
-  const saved = readJson('character');
-  return Boolean(saved) && typeof saved === 'object' && !Array.isArray(saved);
+  return isPlayerRecord(loadCharacter());
 }
 
 // Progress: position, and per level which monsters are

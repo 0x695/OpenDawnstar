@@ -8,7 +8,7 @@ import { showMenu } from './ui.js';
 // The text names the keys the player has bound (the defaults unless changed).
 const keysOf = (id) => getBindings()[id].map(keyName).join(' or ');
 export const tutorialPages = () => [
-  ['Moving', 'Up/Down or W/S walk, Left/Right or A/D turn, Q/E strafe. On a phone use the arrow pad below the screen.'],
+  ['Moving', `${keysOf('forward')} walks forward, ${keysOf('back')} steps back. ${keysOf('left')} and ${keysOf('right')} turn, ${keysOf('strafeLeft')} and ${keysOf('strafeRight')} strafe. On a phone use the arrow pad below the screen.`],
   ['Attack and use', `${keysOf('attack')} attacks what is ahead; ${keysOf('act')} acts on it, opening chests and talking to people. Tap the icons on the bottom panel too.`],
   ['Spells', `${keysOf('cast')} casts your spell, ${keysOf('cycle')} picks the next one. Spells cost magicka; learn more from scrolls.`],
   ['Camp', `${keysOf('camp')} makes camp to rest and manage your pack. Monsters stay away only inside the camp.`],

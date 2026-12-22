@@ -2,6 +2,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { installLocalStorage, readData } from './helpers.js';
 import * as save from '../src/save.js';
+import { createPlayer } from '../src/sim/player.js';
 
 const { classStats } = readData('charin.json');
 const migrate = () => save.migrateSaves({ classStats });
@@ -153,3 +154,17 @@ test('a damaged entry reads as missing', () => {
   store.set('dawnstar_character', '{"name":');
   assert.equal(save.loadCharacter(), null);
 });
+
+test('a damaged player record does not count as a saved game', () => {
+  const good = createPlayer('Ann', classStats[0]);
+  save.saveCharacter(good);
+  assert.equal(save.hasSavedGame(), true);
+  for (const bad of [
+    {}, { name: 'X' }, { ...good, inventory: null }, { ...good, inventory: [null] },
+    { ...good, skillPairs: undefined }, { ...good, hp: 'abc' }, { ...good, maxHp: null },
+  ]) {
+    save.saveCharacter(bad);
+    assert.equal(save.hasSavedGame(), false, JSON.stringify(bad).slice(0, 80));
+  }
+});
+
