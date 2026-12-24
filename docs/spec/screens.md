@@ -31,7 +31,7 @@ not reach a screen, it was matched against the decompiled drawing code instead.
 | Reveal Traitor (warning, Yes/No, Who?) | **fixed** | The question has Yes then No rows and only Select; before, "No" was the Back key. |
 | Inventory item screen (Drop, Unequip ...) | matched | |
 | Exiting / copyright farewell | matched | |
-| Level Up | **fixed** (code only) | Rows are the bare attribute names under "Original" (the port's running totals only show with it off). Not opened in the emulator. |
+| Level Up | **fixed** | Rows are the bare attribute names under "Original" (the port's running totals only show with it off). Compared in the emulator by forcing the screen open in a patched copy of the jar; scrolling past six rows was not checked. |
 | Game Over | **matched** (emulator) | Captured after a siege overran the camp: title, 9-line text (typos included) and the Ok soft key are identical to ours. |
 | Credits | **fixed** (emulator) | Matched except the original's "Vir2L Studos" typo in the last line, now reproduced. |
 | Victory! | **matched** (emulator) | Shown by pointing the original's own game-over check at its Victory screen in a patched copy (a real win needs a correct accusation plus the boss kill). Title, text (3 lines joined) and the Ok soft key match ours; Ok goes to Exiting, as ours does. |

@@ -4,6 +4,8 @@ import { loadMutePref } from './audio.js';
 import { showMainMenu } from './screens/menus.js';
 import { showSplash } from './screens/splash.js';
 import './features.js';
+import './desktop.js';
+import './fit.js';
 
 async function boot() {
   const { classStats } = await loadCharData();

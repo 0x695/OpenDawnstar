@@ -68,6 +68,18 @@ python3 -m http.server 8000   # then open http://localhost:8000
 
 Needs only Python, or any other static web server.
 
+## Windows app
+
+The same game in a window, built with [Tauri](https://tauri.app). It needs Rust, Node and the Visual Studio C++ build tools. F11 toggles full screen. Saves stay inside the app; move them to or from the web version with Settings, Export Saves and Import Saves.
+
+```sh
+node tools/make-dist.mjs
+cd src-tauri
+cargo build --release --features custom-protocol
+```
+
+The program is `src-tauri/target/release/opendawnstar.exe`.
+
 ## More
 
 [How it was built](PORT_NOTES.md) · [Roadmap](ROADMAP.md) · [Compared with the original](COMPARISON.md)

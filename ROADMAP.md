@@ -80,11 +80,12 @@ The original runs on a 4 ticks per second clock; ours is turn-based.
 - [x] Bottom-panel action icons that change with what's ahead
 - [x] Message popups in the view
 - [x] Menus, intro, splash and death screens matching the original
-- [x] Compare screen by screen with original screenshots. Every screen
-      reachable in the emulator was compared and fixed (see
-      `docs/spec/screens.md`). Game Over, Credits, Victory!, the champion
-      menus and both armour shops were captured too. Only Level Up is
-      matched to the drawing code alone.
+- [x] Compare screen by screen with original screenshots. Every screen was
+      compared and fixed (see `docs/spec/screens.md`). Level Up was captured by
+      forcing it open in a patched copy of the game.
+
+A scripted playthrough reaches victory with all seven classes. It has not been
+compared, run for run, with the original in an emulator.
 
 ### 1.7 Original vs. added
 
@@ -131,9 +132,10 @@ Phase 1 behaviour.
 - [x] Seed input for custom dungeons
 
 Built, with the Original setting off, and clicked through in the browser,
-including rebound keys, swipe (synthetic touch events), icon hold-hints and the
-colour-blind bars. Not yet tried: a real phone (gestures, installing) and
-offline play.
+including rebound keys, swipe (synthetic touch events), icon hold-hints, the
+colour-blind bars, and offline play and updates in headless Edge. Not yet
+tried: a real phone (gestures, installing).
+
 Run `npm run precache` before every deploy (a test fails when the list is stale).
 
 ---
@@ -143,9 +145,11 @@ Run `npm run precache` before every deploy (a test fails when the list is stale)
 The web version stays the main one. The Windows build wraps the same code,
 so there is only one game to maintain.
 
-- [ ] Package the web game for Windows (for example with Tauri or Electron)
-- [ ] Runs offline, with full screen and window scaling
-- [ ] Saves survive updates, and can be moved to and from the web version
+- [x] Package the web game for Windows (Tauri, `src-tauri/`). A standalone
+      program; there is no installer yet
+- [x] Runs offline, with full screen and window scaling
+- [x] Saves survive updates, and can be moved to and from the web version
+      (update simulated by running a copy of the program elsewhere)
 - [ ] Publish on GitHub Releases
 
 The sprites and data come from the original game and belong to their rights

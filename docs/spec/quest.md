@@ -408,8 +408,8 @@ See `world.md` 3.3.
 
 Monster 41 (roaming Gehenoth) can appear when camping (`GameCanvas.enterCampState`: not yet resolved,
 level > 3, 1 in 10). Killing it sets `specialEncounterResolved`, which the reveal also sets. Details in
-`realtime.md` 9. UNCERTAIN: no assignment of `roamingSpecialMonsterPresent = true` was found except on
-load.
+`realtime.md` 9. Every reset to camp (portal, warp, death, champion warp, the reveal) removes a
+live roaming Gehenoth from the level left (`Player.resetState`).
 
 ## 12. Screens (`ESGame.commandAction1`, `Screen`, `LoadingScreen`)
 

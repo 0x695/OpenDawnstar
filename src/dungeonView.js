@@ -12,9 +12,9 @@ const TILE = 16;
 function colorOf(flags) {
   if (flags & WALL) return '#0a0806';
   if (flags & MONSTER) return '#8a2f2f';
-  if (flags & CHEST) return '#b8952f';
+  if (flags & CHEST) return '#d4a017';
   if (flags & BAG) return '#8a6a3a';
-  if (flags & NPC) return '#c9a15a';
+  if (flags & NPC) return '#efe0a8';
   if (flags & PORTAL) return '#4a2f8a';
   return '#3a2f22'; // floor
 }
@@ -26,7 +26,7 @@ export function mountDungeonView(container, opts) {
   container.innerHTML = `
     <div class="screen">
       <h1 id="dg-title"></h1>
-      <p class="sub" style="opacity:.65">Arrow keys / WASD to move. Face a red tile and press Space or 1 to attack, 3 or F to cast, 5 or R to change spell, 0 or C to camp. Face a gold tile and press Space or 1 to open the chest, and walk over brown ones for dropped items.</p>
+      <p class="sub" style="opacity:.65">Arrow keys / WASD to move. Face a red tile and press Space or 1 to attack, 3 or F to cast, 5 or R to change spell, 0 or C to camp. Face a chest (deep yellow) and press Space or 1 to open it, and walk over brown tiles for dropped items. Light yellow tiles are people.</p>
       <canvas id="dg-canvas" style="width:100%;image-rendering:pixelated;border:1px solid #4a3c28;display:block;margin:0 auto;"></canvas>
       <div class="hud-line" id="dg-status"></div>
       <div class="touch-pad">

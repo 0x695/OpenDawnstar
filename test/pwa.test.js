@@ -2,6 +2,7 @@
 // not stale, and the web app manifest parses and points at real icons.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,16 @@ test('sw-manifest.json lists files and a version', () => {
   for (const f of ['index.html', 'game.html', 'sw.js', 'manifest.webmanifest']) {
     assert.ok(precache.files.includes(f), `${f} is precached`);
   }
+});
+
+test('sw.js is stamped with the version, so browsers see each new build', () => {
+  assert.ok(read('sw.js').includes(`const VERSION = '${precache.version}';`));
+});
+
+test('the version matches the file contents (run npm run precache after editing)', () => {
+  const tool = join(root, 'tools', 'make-precache.mjs');
+  const now = execFileSync(process.execPath, [tool, '--check'], { encoding: 'utf8' }).trim();
+  assert.equal(precache.version, now);
 });
 
 test('every precached file exists', () => {

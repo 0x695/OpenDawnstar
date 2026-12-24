@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = 'sw-manifest.json';
+const check = process.argv.includes('--check');
 
 // Files the game needs to run offline. Test code, docs, tools and the repo
 // metadata are left out.
@@ -39,14 +40,24 @@ for (const tree of TREES) {
 }
 const list = [...files].filter((f) => f !== OUT).sort();
 
+const TEXT = /\.(js|json|html|css|svg|webmanifest)$/;
+// sw.js carries the version itself, so it is hashed with that line blanked.
+const STAMP = /const VERSION = '[0-9a-f]*';/;
 const hash = createHash('sha256');
 for (const f of list) {
   hash.update(f + '\0');
-  hash.update(readFileSync(join(root, f)));
+  let bytes = readFileSync(join(root, f));
+  if (TEXT.test(f)) bytes = bytes.toString('utf8').replace(/\r\n/g, '\n');
+  if (f === 'sw.js') bytes = bytes.replace(STAMP, '');
+  hash.update(bytes);
   hash.update('\0');
 }
 const version = hash.digest('hex').slice(0, 12);
 
+const worker = readFileSync(join(root, 'sw.js'), 'utf8');
+if (!check) writeFileSync(join(root, 'sw.js'), worker.replace(STAMP, `const VERSION = '${version}';`));
+
 const manifest = { version, files: list };
-writeFileSync(join(root, OUT), JSON.stringify(manifest, null, 2) + '\n');
-console.log(`wrote ${OUT}: ${list.length} files, version ${version}`);
+// --check only reports the version the current files would get.
+if (!check) writeFileSync(join(root, OUT), JSON.stringify(manifest, null, 2) + '\n');
+console.log(check ? version : `wrote ${OUT}: ${list.length} files, version ${version}`);

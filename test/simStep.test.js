@@ -476,3 +476,23 @@ test('killing the final boss is victory, and the roamer is remembered', () => {
     assert.equal(sim.player.specialEncounterResolved, type === 41);
   }
 });
+
+test('a warp to camp takes a roaming Gehenoth off the level', () => {
+  const sim = makeSim();
+  const roamer = addMonster(sim, 12, 12);
+  roamer.type = roamer.typeIdx = 41;
+  sim.world.level(2).tiles[10][9] = PORTAL;
+  tick(sim, { move: 'forward' });
+  assert.equal(sim.pos.level, 1);
+  assert.equal(sim.world.level(2).monsters.some((m) => m.type === 41 && m.alive), false);
+});
+
+test('a person ahead is named once, after a move', () => {
+  const sim = makeSim();
+  sim.world.level(2).npcs.push({ id: 'n', name: 'Nils', x: 10, y: 8, type: 'peddler' });
+  tick(sim, { move: 'forward' });
+  assert.equal(sim.popup.lines[0], 'Nils');
+  run(sim, 40);
+  assert.equal(sim.popup.lines, null);
+});
+

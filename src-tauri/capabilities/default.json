@@ -1,0 +1,11 @@
+{
+  "identifier": "default",
+  "description": "Quit and full screen, used by src/desktop.js",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-close",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-is-fullscreen"
+  ]
+}

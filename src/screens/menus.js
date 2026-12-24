@@ -1,16 +1,18 @@
+import { quitGame } from '../desktop.js';
 import {
   hasSavedGame, saveDifficulty, loadDifficulty, loadQuestState, loadSaveSlot, restoreSaveSlot,
   isOriginal, setOriginal,
+  SAVE_SLOTS,
 } from '../save.js';
 import { sfx, setMuted, isMuted } from '../audio.js';
-import { loadHelpSections, loadNpcStrings } from '../data.js';
+import { loadCharData, loadHelpSections, loadNpcStrings } from '../data.js';
 import { resetRun, resumeGame, showDungeonSelect } from '../play.js';
 import { showClassSelect } from './creation.js';
 import { endScreen, siegeRunning } from '../sim/quest.js';
 import { COPYRIGHT } from './splash.js';
 import { session } from '../session.js';
 import { settingsEntries } from '../settings.js';
-import { hasManualSave, pickSlot } from '../saves.js';
+import { describeSlot, hasManualSave, pickSlot } from '../saves.js';
 import { showMenu, showPopup, showProgress, spaceSentences } from './ui.js';
 
 const CREDITS = [
@@ -48,7 +50,7 @@ function showExit() {
     title: 'Quit?',
     prompt: 'Are you sure?',
     entries: [
-      { label: 'Yes', onSelect: () => showExiting(() => { window.location.href = 'index.html'; }) },
+      { label: 'Yes', onSelect: () => showExiting(quitGame) },
       { label: 'No', onSelect: stay },
     ],
   });
@@ -155,23 +157,25 @@ async function continueLatest() {
   if (await showProgress('Loading Game')) resumeGame();
 }
 
-// A finished game cannot be continued; only the manual save can be gone back to.
+// A finished game cannot be continued; only a manual save can be gone back to.
+// With Original off that is any of the slots, each named.
 async function showFinished(quest) {
   const { title, text } = endScreen(quest, await loadNpcStrings());
-  const slot = loadSaveSlot();
-  showMenu({
-    title,
-    prompt: text,
-    back: () => showMainMenu(1),
-    entries: slot?.character && !slot.quest?.ended ? [{
-      label: 'Load saved game',
+  const original = isOriginal();
+  const { classNames } = await loadCharData();
+  const numbers = original ? [1] : Array.from({ length: SAVE_SLOTS }, (_, i) => i + 1);
+  const entries = numbers
+    .map((n) => [n, loadSaveSlot(n)])
+    .filter(([, slot]) => slot?.character && !slot.quest?.ended)
+    .map(([n, slot]) => ({
+      label: original ? 'Load saved game' : `Load ${n}: ${describeSlot(slot, classNames)}`,
       onSelect: () => {
-        if (!restoreSaveSlot()) return;
+        if (!restoreSaveSlot(n)) return;
         resetRun();
         resumeGame();
       },
-    }] : [],
-  });
+    }));
+  showMenu({ title, prompt: text, back: () => showMainMenu(1), entries });
 }
 
 export async function showHelp(backTo, selected = 0) {

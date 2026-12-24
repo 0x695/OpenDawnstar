@@ -27,6 +27,15 @@ import { MESSAGES } from './messages.js';
 export const DISTURB_MS = 2500;
 export const REST_MS = 5000;
 export const ROAMER_TYPE = 41;
+
+// Going back to camp by any route (portal, warp, death) takes a live roaming
+// Gehenoth off the level left behind.
+export function removeRoamer(world, levelId) {
+  if (levelId === CAMP_LEVEL) return;
+  for (const monster of world.level(levelId).monsters) {
+    if (monster.alive && monster.type === ROAMER_TYPE) monster.alive = false;
+  }
+}
 export const FINAL_BOSS_TYPE = 42;
 export const AMBUSH_MONSTER_LIMIT = 5;
 

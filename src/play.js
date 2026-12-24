@@ -7,7 +7,7 @@ import {
   createWorld, entryPosition, levelName, savedPosition, worldChanges,
 } from './sim/world.js';
 import { createSim, step } from './sim/step.js';
-import { createCamp } from './sim/camp.js';
+import { createCamp, removeRoamer } from './sim/camp.js';
 import { reveal, sanitize } from './sim/explore.js';
 import { bindExtraKeys } from './screens/map.js';
 import { showJournal } from './screens/journal.js';
@@ -123,6 +123,7 @@ export function persistProgress() {
 
 // Warps and the reveal: puts the player somewhere else without a step.
 export function movePlayer(pos) {
+  if (pos.level === CAMP_LEVEL && session.pos && session.world) removeRoamer(session.world, session.pos.level);
   session.pos = { ...pos };
   if (session.sim) session.sim.camp = createCamp();
   persistProgress();
@@ -233,7 +234,11 @@ export function mountDungeon() {
   const original = isOriginal();
   const mountFn = original || session.viewMode === 'fp' ? mountFirstPersonView : mountDungeonView;
   // Leave is this port's shortcut. It never gets anyone out of the siege.
-  const leave = () => (session.pos.level === CAMP_LEVEL ? showMainMenu() : enterCamp());
+  const leave = () => {
+    if (session.pos.level === CAMP_LEVEL) return showMainMenu();
+    removeRoamer(session.world, session.pos.level);
+    return enterCamp();
+  };
   const view = mountFn(app, {
     original,
     world: session.world,

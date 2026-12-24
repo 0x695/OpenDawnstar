@@ -1,0 +1,15 @@
+/* Keeps the in-game view and its touch buttons on screen (with src/fit.js). */
+#app:has(.touch-pad){padding-top:8px;padding-bottom:8px}
+.screen:has(.touch-pad) h1{font-size:1.1em;margin:0 0 4px;padding-bottom:4px}
+.screen:has(.touch-pad) .touch-pad{margin:6px auto}
+.screen:has(.touch-pad) .btn-row{margin-top:6px;gap:6px;flex-wrap:wrap;justify-content:center}
+.screen:has(.touch-pad) .btn{padding:10px 12px}
+@media (orientation:landscape) and (max-height:800px){
+ #app:has(.touch-pad){max-width:760px!important}
+ .screen:has(.touch-pad){display:grid;grid-template-columns:auto 1fr;column-gap:16px;align-content:start}
+ .screen:has(.touch-pad)>*{grid-column:2}
+ .screen:has(.touch-pad)>.fp-screen{grid-column:1;grid-row:1/span 6;align-self:start;width:calc((100dvh - 66px)*176/208);max-width:min(45vw,352px)!important}
+ .screen:has(.touch-pad)>#dg-canvas{grid-column:1;grid-row:1/span 6;align-self:start;width:calc(100dvh - 66px)!important;max-width:min(45vw,400px)!important}
+ .screen:has(.touch-pad)>h1,.screen:has(.touch-pad)>p.sub{display:none}
+}
+

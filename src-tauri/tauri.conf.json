@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "OpenDawnstar",
+  "version": "1.0.0",
+  "identifier": "io.github.0x695.opendawnstar",
+  "build": {
+    "frontendDist": "dist",
+    "beforeBuildCommand": "node tools/make-dist.mjs"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "OpenDawnstar",
+        "url": "game.html",
+        "width": 480,
+        "height": 800,
+        "minWidth": 320,
+        "minHeight": 480,
+        "center": true,
+        "backgroundColor": "#081322"
+      }
+    ],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "windows": { "nsis": { "installMode": "currentUser" } }
+  }
+}

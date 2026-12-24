@@ -15,7 +15,7 @@
 
 import { SKILL_ATTRIBUTE, gainSkillExp } from './advance.js';
 import {
-  createCamp, requestCamp, spawnMonsterNear, tickCamp,
+  createCamp, removeRoamer, requestCamp, spawnMonsterNear, tickCamp,
 } from './camp.js';
 import { attackReady, playerAttack } from './combat.js';
 import {
@@ -32,7 +32,7 @@ import { tickMonsters } from './monsterAI.js';
 import { createQuest, monsterKilled, onPlayerStepped, tickSiege } from './quest.js';
 import { computeVisibility } from './visibility.js';
 import {
-  NPC, PORTAL, RETURN_POINT, WALL, levelName, lookAhead, step as worldStep,
+  CAMP_LEVEL, NPC, PORTAL, RETURN_POINT, WALL, levelName, lookAhead, step as worldStep,
 } from './world.js';
 
 export const TICK_MS = 250;
@@ -240,6 +240,7 @@ function die(state, events) {
   player.hp = player.maxHp;
   player.magicka = player.maxMagicka;
   player.fatigue = player.maxFatigue;
+  removeRoamer(state.world, state.pos.level);
   state.pos = { ...RETURN_POINT };
   state.camp = createCamp();
   state.dead = true;
@@ -328,7 +329,10 @@ function arrive(state, result, events) {
   // A bag on the warp square is collected before the warp.
   const landed = result.kind === 'portal' ? result.mark : result.pos;
   const { picked, message } = pickUpBag(state.world, state.player, landed);
-  if (result.kind === 'portal') state.player.warpMark = result.mark;
+  if (result.kind === 'portal') {
+    state.player.warpMark = result.mark;
+    removeRoamer(state.world, from);
+  }
   state.pos = result.pos;
   onPlayerStepped(state.quest);
   spendStep(state.player);
@@ -371,10 +375,14 @@ function move(state, request, events) {
   return true;
 }
 
-// A step or turn that leaves a chest ahead names it. Only the action opens it.
+// A step or turn that leaves a chest or a person ahead names them, once. Only
+// the action opens the chest or starts the talk.
 function moveAndLook(state, request, events) {
   const acted = move(state, request, events);
-  if (canMove(state.player) && lookAhead(state.world, state.pos).chest) showMessage(state.popup, MESSAGES.chest);
+  if (!canMove(state.player)) return acted;
+  const { chest, npc } = lookAhead(state.world, state.pos);
+  if (chest) showMessage(state.popup, MESSAGES.chest);
+  if (npc) showMessage(state.popup, namedMessage(npc.name));
   return acted;
 }
 
@@ -408,6 +416,7 @@ export function useInventoryItem(state, slot, roll) {
   for (const event of result.events) {
     events.push(event);
     if (event.type === 'warp') {
+      if (event.pos.level === CAMP_LEVEL) removeRoamer(world, state.pos.level);
       state.pos = { ...event.pos };
       state.camp = createCamp();
     } else if (event.type === 'monsterKilled') slay(state, event.monster, at.level, roll, events);
@@ -471,11 +480,10 @@ export function step(state, requests, elapsedMs, roll) {
   if (checkDeath(state, events)) return events;
 
   tickPopup(state.popup, elapsedMs);
-  // The name of whoever is ahead comes back whenever the popup is free.
+  // A monster's name comes back whenever the popup is free.
   if (!state.popup.lines && !state.camp.mode) {
-    const { monster, npc } = lookAhead(state.world, state.pos);
-    const ahead = monster ?? npc;
-    if (ahead) showMessage(state.popup, namedMessage(ahead.name));
+    const { monster } = lookAhead(state.world, state.pos);
+    if (monster) showMessage(state.popup, namedMessage(monster.name));
   }
   if (state.player.levelUpPending) events.push({ type: 'levelUp' });
   return events;

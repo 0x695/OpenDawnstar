@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "precache": "node tools/make-precache.mjs"
+    "precache": "node tools/make-precache.mjs",
+    "dist": "node tools/make-dist.mjs"
   }
 }

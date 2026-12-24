@@ -102,6 +102,10 @@ export async function showReveal(backTo) {
 
 // Saving goes back to the game, as the original does.
 export async function saveGameAction(backTo) {
+  if (session.sandbox) {
+    showPopup('Unavailable', 'Custom dungeons are not saved.', backTo);
+    return;
+  }
   // With Original off there are several slots to choose from.
   if (!isOriginal()) {
     pickSlot({ mode: 'save', back: backTo, onPick: (n) => saveToSlot(n) });
