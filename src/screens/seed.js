@@ -6,6 +6,7 @@ import { session } from '../session.js';
 import { LAST_LEVEL, levelName } from '../sim/world.js';
 import { enterCustomDungeon } from '../play.js';
 import { escapeHtml, renderPhone, showPopup } from './ui.js';
+import { isTouchUi } from '../platform.js';
 
 export const MAX_SEED_DIGITS = 9;
 
@@ -42,7 +43,7 @@ export function showSeedEntry(back, seedText = '', depth = 2) {
     <div class="og-body og-list" tabindex="-1">
       <p class="og-prompt">Seed: <b>${escapeHtml(shown)}</b></p>
       <p class="og-prompt">${depth}. ${escapeHtml(levelName(depth))}</p>
-      <p class="og-prompt">Type digits; +/- or Up/Down: depth. Not saved.</p>
+      <p class="og-prompt">${isTouchUi() ? 'Tap digits; + and - set the depth.' : 'Type digits; +/- or Up/Down: depth.'} Not saved.</p>
       <div class="seed-keys" style="display:flex;flex-wrap:wrap;gap:2px">${keys}
         <button class="og-item" style="${KEY}" id="seed-del">Del</button>
         <button class="og-item" style="${KEY}" id="seed-up">+</button>

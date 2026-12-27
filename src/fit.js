@@ -9,6 +9,8 @@ export function fitView() {
   const screen = document.querySelector('#app .screen:has(.touch-pad)');
   const view = screen?.querySelector('.fp-screen, #dg-canvas');
   if (!view) return;
+  // On touch devices css/touch.css sizes the view.
+  if (document.body.classList.contains('touch-ui')) { view.style.maxWidth = ''; return; }
   // The map canvas has a cap of its own (dungeonView.js): its drawn size.
   view.style.maxWidth = view.id === 'dg-canvas' ? `${view.width}px` : '';
   if (window.matchMedia(SIDE_BY_SIDE).matches) return;

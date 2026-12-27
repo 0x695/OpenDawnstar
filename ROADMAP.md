@@ -11,7 +11,7 @@ OpenDawnstar ships in two forms: the **web** game and a **Windows** release.
 Phases run in order. Phase 1 is the reference that the later phases are
 checked against.
 
-Not planned: a remake or remaster, and Android, Linux or Steam Deck builds.
+Also built: an Android APK with touch controls (see the README). Not planned: a remake or remaster, and Linux or Steam Deck builds.
 
 ---
 

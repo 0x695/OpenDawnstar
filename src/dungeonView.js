@@ -6,6 +6,9 @@ import { WALL, MONSTER, BAG, PORTAL, CHEST, NPC, FACING_DELTA, flagsAt, levelNam
 import { effectiveFatigue, effectiveHp, effectiveMagicka, isBlind } from './sim/effects.js';
 import { actionHandlers, bindControls, bindSwipe, keyMap } from './controls.js';
 import { readiedSpell } from './sim/step.js';
+import { bindPadButton, clearOnLeave, createRepeater } from './hold.js';
+import { isTouchUi } from './platform.js';
+import { clockIntervalMs, gameSpeed } from './realtime.js';
 
 const TILE = 16;
 
@@ -23,11 +26,12 @@ function colorOf(flags) {
 // is only mounted with Original off.
 export function mountDungeonView(container, opts) {
   const { world, getPos, sim, request, onLeave, onOptions } = opts;
+  const touch = isTouchUi();
   container.innerHTML = `
     <div class="screen">
       <h1 id="dg-title"></h1>
-      <p class="sub" style="opacity:.65">Arrow keys / WASD to move. Face a red tile and press Space or 1 to attack, 3 or F to cast, 5 or R to change spell, 0 or C to camp. Face a chest (deep yellow) and press Space or 1 to open it, and walk over brown tiles for dropped items. Light yellow tiles are people.</p>
-      <canvas id="dg-canvas" style="width:100%;image-rendering:pixelated;border:1px solid #4a3c28;display:block;margin:0 auto;"></canvas>
+      ${touch ? '' : `<p class="sub" style="opacity:.65">Arrow keys / WASD to move. Face a red tile and press Space or 1 to attack, 3 or F to cast, 5 or R to change spell, 0 or C to camp. Face a chest (deep yellow) and press Space or 1 to open it, and walk over brown tiles for dropped items. Light yellow tiles are people.</p>`}
+      ${touch ? '<div class="fp-slot">' : ''}<canvas id="dg-canvas" style="width:100%;image-rendering:pixelated;border:1px solid #4a3c28;display:block;margin:0 auto;"></canvas>${touch ? '</div>' : ''}
       <div class="hud-line" id="dg-status"></div>
       <div class="touch-pad">
         <button class="touch-btn small" id="tp-cast" aria-label="Cast spell">Cast</button>
@@ -40,7 +44,7 @@ export function mountDungeonView(container, opts) {
         <button class="touch-btn" id="tp-down" aria-label="Down">\u2193</button>
         <div></div>
       </div>
-      <div class="btn-row">${onLeave ? '<button class="btn secondary" id="dg-leave">Leave</button>' : ''}<button class="btn secondary" id="view-toggle">First-Person View</button><button class="btn secondary" id="dg-camp">Camp</button><button class="btn secondary" id="dg-options">Options</button></div>
+      <div class="btn-row">${onLeave ? '<button class="btn secondary" id="dg-leave">Leave</button>' : ''}<button class="btn secondary" id="view-toggle">First-Person View</button><button class="btn secondary" id="dg-camp">Camp</button><button class="btn secondary" id="dg-options">Options</button>${touch ? '<button class="btn secondary" data-pause>Pause</button>' : ''}</div>
     </div>
   `;
 
@@ -103,24 +107,33 @@ export function mountDungeonView(container, opts) {
     ...actions,
     forward: move(1), right: move(2), back: move(3), left: move(4),
   }), {
-    'tp-up': move(1),
-    'tp-right': move(2),
-    'tp-down': move(3),
-    'tp-left': move(4),
-    'tp-act': actions.act,
-    'tp-cast': actions.cast,
-    'tp-cycle': actions.cycle,
     'dg-leave': onLeave,
     'dg-options': actions.options,
     'dg-camp': actions.camp,
   });
+  // The pad: holding a direction repeats it (hold.js).
+  const repeater = createRepeater();
+  for (const [id, dir] of [['tp-up', 1], ['tp-right', 2], ['tp-down', 3], ['tp-left', 4]]) {
+    bindPadButton(container.querySelector(`#${id}`), move(dir), { repeater, move: dir });
+  }
+  for (const [id, handler] of [['tp-act', actions.act], ['tp-cast', actions.cast], ['tp-cycle', actions.cycle]]) {
+    bindPadButton(container.querySelector(`#${id}`), handler);
+  }
+  const unbindHold = clearOnLeave(repeater);
   // Swipe the way you want to go; tap to act.
   const unbindSwipe = bindSwipe(canvas, {
     up: move(1), right: move(2), down: move(3), left: move(4), tap: actions.act,
   });
-  const unbind = () => { unbindKeys(); unbindSwipe(); };
+  const unbind = () => { unbindKeys(); unbindSwipe(); unbindHold(); };
 
   draw();
 
-  return { draw, destroy: unbind };
+  // Before each game tick: the direction still held, if any.
+  const tick = () => {
+    if (sim.camp.mode) return;
+    const held = repeater.due(clockIntervalMs(gameSpeed(), false));
+    if (held !== null) request({ move: held });
+  };
+
+  return { draw, tick, destroy: unbind };
 }

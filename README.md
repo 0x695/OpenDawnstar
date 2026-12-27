@@ -80,6 +80,16 @@ cargo build --release --features custom-protocol
 
 The program is `src-tauri/target/release/opendawnstar.exe`.
 
+## Android app
+
+The same game as an APK for Android 8 or later: full screen, touch controls, no internet permission. Building it needs Node, a JDK and the Android SDK (build tools and a platform); there is no Gradle step and nothing is downloaded.
+
+```sh
+npm run apk
+```
+
+The result is `android/build/OpenDawnstar.apk`. It is signed with the SDK's debug key unless `ODS_KEYSTORE`, `ODS_KEY_ALIAS` and `ODS_KEYSTORE_PASSWORD` name your own. An update must be signed with the same key as the installed app, or Android will only install it after an uninstall, which deletes the saves. Export Saves in Settings keeps a copy.
+
 ## More
 
 [How it was built](PORT_NOTES.md) · [Roadmap](ROADMAP.md) · [Compared with the original](COMPARISON.md)

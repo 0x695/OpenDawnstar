@@ -7,6 +7,7 @@ import {
 import { setSetting, registerSettingsEntries } from '../settings.js';
 import { session } from '../session.js';
 import { showMenu } from './ui.js';
+import { isTouchOnly } from '../platform.js';
 
 function showBindings(selected = null, note = '') {
   const bindings = getBindings();
@@ -74,11 +75,12 @@ function capture(action) {
   };
 }
 
-registerSettingsEntries(({ refresh, back }) => [{
+// Binding takes a key press, so a phone without a keyboard is not offered it.
+registerSettingsEntries(({ refresh, back }) => (isTouchOnly() ? [] : [{
   id: 'controls',
   label: 'Controls',
   onSelect: () => {
     settingsBack = back('controls');
     showBindings();
   },
-}]);
+}]));

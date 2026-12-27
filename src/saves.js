@@ -7,6 +7,7 @@ import { registerSettingsEntries } from './settings.js';
 import { levelName } from './sim/world.js';
 import { loadCharData } from './data.js';
 import { showMenu, showPopup } from './screens/ui.js';
+import { isAndroidApp } from './platform.js';
 import {
   applyImport, buildExport, describeImport, exportFileName, parseImport,
 } from './saveTransfer.js';
@@ -90,7 +91,18 @@ function exportSaves(back) {
     showPopup('Export Saves', 'There is nothing to export yet.', back);
     return;
   }
-  download(JSON.stringify(bundle, null, 1), exportFileName());
+  const text = JSON.stringify(bundle, null, 1);
+  // A WebView drops blob downloads; the Android app writes the file itself.
+  if (window.OdsAndroid?.saveFile) {
+    window.OdsAndroid.saveFile(exportFileName(), text);
+    showPopup('Export Saves', 'Choose where to keep the save file.', back);
+    return;
+  }
+  if (isAndroidApp()) {
+    showPopup('Export Saves', 'This app cannot write the file.', back);
+    return;
+  }
+  download(text, exportFileName());
   showPopup('Export Saves', 'The saves were written to a file in your downloads.', back);
 }
 

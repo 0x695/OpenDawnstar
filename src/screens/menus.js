@@ -12,6 +12,7 @@ import { endScreen, siegeRunning } from '../sim/quest.js';
 import { COPYRIGHT } from './splash.js';
 import { session } from '../session.js';
 import { settingsEntries } from '../settings.js';
+import { hapticsAvailable, hapticsOn, setHaptics } from '../haptics.js';
 import { describeSlot, hasManualSave, pickSlot } from '../saves.js';
 import { showMenu, showPopup, showProgress, spaceSentences } from './ui.js';
 
@@ -74,6 +75,17 @@ export function showSettings(selected = null) {
       showSettings('original');
     },
   }];
+  // A comfort of the device, like swiping: offered with Original on too.
+  if (hapticsAvailable()) {
+    entries.push({
+      id: 'haptics',
+      label: `Vibration: ${hapticsOn() ? 'On' : 'Off'}`,
+      onSelect: () => {
+        setHaptics(!hapticsOn());
+        showSettings('haptics');
+      },
+    });
+  }
   if (!original) {
     for (const [value, label] of [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]) {
       entries.push({

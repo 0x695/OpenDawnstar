@@ -252,6 +252,7 @@ export function mountDungeon() {
   const stopClock = startClock((elapsedMs) => {
     if (!session.quest || !session.world) return; // the run was reset under a live clock
     sim.pos = session.pos;
+    view.tick(); // a held movement button asks again
     const taken = requests;
     requests = {};
     const second = session.quest.ambush?.seconds;
@@ -267,7 +268,13 @@ export function mountDungeon() {
 
   const unbindExtras = bindExtraKeys(() => showJournal());
   markSeen();
+  // An app sent to the background may be killed there: save on the way out.
+  const flush = () => { if (document.hidden) persistProgress(); };
+  document.addEventListener('visibilitychange', flush);
+  window.addEventListener('pagehide', persistProgress);
   session.activeCleanup = () => {
+    document.removeEventListener('visibilitychange', flush);
+    window.removeEventListener('pagehide', persistProgress);
     unbindExtras();
     stopClock();
     view.destroy();

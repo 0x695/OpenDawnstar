@@ -1,0 +1,113 @@
+/* Touch devices and the Android app (src/platform.js sets body.touch-ui).
+   Loaded last; nothing here applies to a desktop with a mouse. */
+body.touch-ui {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+body.touch-ui button { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+body.touch-ui.android-app .site-bar { display: none; }
+
+/* ---- Menus: the phone screen fills the height, with finger-sized rows. ---- */
+body.touch-ui .og-screen {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+body.touch-ui .og-phone { --u: min(100vw / 176, max(100dvh / 208, 1.7px), 3px); --soft: max(48px, 18 * var(--u)); }
+body.touch-ui .og-phone:has(.og-soft) { height: 100%; }
+body.touch-ui .og-body { bottom: var(--soft); touch-action: pan-y; overscroll-behavior: contain; }
+body.touch-ui .og-soft { height: var(--soft); }
+body.touch-ui .og-soft button { min-width: 96px; padding-top: 0; }
+body.touch-ui .og-phone .og-item { display: flex; align-items: center; min-height: 48px; padding-top: 0; }
+body.touch-ui .og-phone .og-item.seed-key { display: inline-flex; justify-content: center; min-width: 44px; }
+body.touch-ui .og-phone input { min-height: 48px; font-size: max(16px, calc(12 * var(--u))); }
+body.touch-ui .og-more i { bottom: calc(var(--soft) + var(--u)); }
+body.touch-ui .map-phone .map-legend { bottom: var(--soft); }
+@media (orientation: landscape) {
+  body.touch-ui .og-phone:has(.og-body) { width: min(100%, 560px); }
+  body.touch-ui .og-phone .og-prompt { margin-top: calc(2 * var(--u)); }
+}
+
+/* ---- The dungeon: one fixed screenful, the view as large as it can be. ---- */
+body.touch-ui:has(.touch-pad) .site-bar { display: none; }
+body.touch-ui #app { max-width: none; min-height: 0; border: 0; }
+body.touch-ui #app:has(.touch-pad) {
+  padding: max(4px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right))
+    max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+}
+body.touch-ui .screen:has(.touch-pad) { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+body.touch-ui .screen:has(.touch-pad) > p.sub { display: none; }
+body.touch-ui .screen:has(.touch-pad) h1 {
+  font-size: 1em; margin: 0; padding: 0 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body.touch-ui .screen:has(.touch-pad) .hud-line { margin: 2px 0 0; }
+body.touch-ui .fp-slot {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+body.touch-ui .screen:has(.touch-pad) .fp-screen { max-width: none; width: min(100cqw, 100cqh * 176 / 208); margin: 0; }
+body.touch-ui .screen:has(.touch-pad) #dg-canvas {
+  width: min(100cqw, 100cqh) !important; max-width: none !important; max-height: none; margin: 0 !important;
+}
+body.touch-ui .screen:has(.touch-pad) .touch-pad {
+  grid-template-columns: repeat(3, minmax(56px, 1fr));
+  grid-template-rows: repeat(3, clamp(56px, 10dvh, 84px));
+  width: 100%;
+  max-width: 520px;
+  margin: 4px auto;
+}
+body.touch-ui .screen:has(.touch-pad) .touch-btn {
+  width: auto; height: auto; min-width: 56px; min-height: 56px; font-size: 1.8em; touch-action: none;
+  -webkit-touch-callout: none;
+}
+body.touch-ui .screen:has(.touch-pad) .touch-btn.small { font-size: 1em; }
+body.touch-ui .screen:has(.touch-pad) .touch-btn.held { background: #35291b; border-color: #cbaa5c; }
+body.touch-ui .screen:has(.touch-pad) .btn-row {
+  display: flex; flex-wrap: nowrap; gap: 4px; margin: 0; width: 100%; max-width: 520px; align-self: center;
+}
+body.touch-ui .screen:has(.touch-pad) .btn-row .btn {
+  flex: 1 1 0; min-width: 0; min-height: 48px; padding: 2px; font-size: .8em; line-height: 1.1;
+}
+
+/* Landscape: movement under the left thumb, actions under the right. */
+@media (orientation: landscape) {
+  body.touch-ui .screen:has(.touch-pad) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) min((100dvh - 12px) * 176 / 208, 46vw) repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto minmax(0, 1fr) clamp(56px, 23dvh, 110px) clamp(56px, 23dvh, 110px);
+    grid-template-areas:
+      "title title title view menu menu"
+      "spell spell spell view cast cycle"
+      "tl    fwd   tr    view act  act"
+      "sl    back  sr    view act  act";
+    gap: 6px;
+  }
+  body.touch-ui .screen:has(.touch-pad) h1 { grid-area: title; align-self: start; min-width: 0; }
+  body.touch-ui .screen:has(.touch-pad) .hud-line { grid-area: spell; align-self: start; min-height: 0; overflow: hidden; }
+  body.touch-ui .screen:has(.touch-pad) .fp-slot { grid-area: view; }
+  body.touch-ui .screen:has(.touch-pad) .btn-row {
+    grid-area: menu; display: grid; grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); align-self: start;
+  }
+  body.touch-ui .screen:has(.touch-pad) .btn-row .btn { min-height: 44px; }
+  body.touch-ui .screen:has(.touch-pad) .touch-pad { display: contents; }
+  body.touch-ui .touch-pad > div { display: none; }
+  body.touch-ui .screen:has(.touch-pad) .touch-btn { min-width: 0; min-height: 0; }
+  body.touch-ui #tp-fwd, body.touch-ui #tp-up { grid-area: fwd; }
+  body.touch-ui #tp-back, body.touch-ui #tp-down { grid-area: back; }
+  body.touch-ui #tp-left { grid-area: tl; }
+  body.touch-ui #tp-right { grid-area: tr; }
+  body.touch-ui #tp-sleft { grid-area: sl; }
+  body.touch-ui #tp-sright { grid-area: sr; }
+  body.touch-ui #tp-act { grid-area: act; }
+  body.touch-ui #tp-cast { grid-area: cast; }
+  body.touch-ui #tp-cycle { grid-area: cycle; }
+}
+
+body.touch-ui #seed-badge { top: 4px; bottom: auto !important; }

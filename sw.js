@@ -2,7 +2,7 @@
 // sw-manifest.json. tools/make-precache.mjs writes that list and stamps VERSION
 // below: browsers only reinstall a worker whose own bytes changed, so without
 // the stamp a new build would never reach returning players.
-const VERSION = 'd6d25f0f641b';
+const VERSION = 'c572e2beda69';
 const PREFIX = 'opendawnstar-';
 const CACHE = PREFIX + VERSION;
 const MANIFEST = 'sw-manifest.json';

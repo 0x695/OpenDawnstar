@@ -1,10 +1,12 @@
-// What differs inside the Windows app (src-tauri/). Everything here does nothing
-// in a browser.
+// What differs inside the Windows app (src-tauri/), and where Quit leads in the
+// apps. Everything here does nothing in a browser.
 const tauri = globalThis.window?.__TAURI__;
 
 // Where the game's Quit leads: closes the app, or returns to the front page.
 export function quitGame() {
-  if (tauri) tauri.window.getCurrentWindow().close();
+  const android = globalThis.window?.OdsAndroid; // the Android app's bridge
+  if (android?.quit) android.quit();
+  else if (tauri) tauri.window.getCurrentWindow().close();
   else window.location.href = 'index.html';
 }
 

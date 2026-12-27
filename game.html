@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#081322">
 <meta name="description" content="OpenDawnstar is an open-source engine for The Elder Scrolls Travels: Dawnstar (2003). Play it in your browser.">
 <title>OpenDawnstar</title>
@@ -31,6 +31,7 @@
 <link rel="stylesheet" href="src/css/items.css">
 <link rel="stylesheet" href="src/css/map.css">
 <link rel="stylesheet" href="src/css/fit.css">
+<link rel="stylesheet" href="src/css/touch.css">
 <style>body { flex-direction: column; align-items: center; } #app { flex: 1; min-height: 0; }</style>
 </head>
 <body>
@@ -41,7 +42,8 @@
 <script type="module" src="src/main.js"></script>
 <script>
   // Offline play: register the service worker on https and on localhost only.
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  // The Android app carries its own files, so it has none.
+  if ('serviceWorker' in navigator && !navigator.userAgent.includes('OpenDawnstarAndroid') && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch((err) => console.warn('service worker', err)));
   }
 </script>

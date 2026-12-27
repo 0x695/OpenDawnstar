@@ -1,11 +1,12 @@
-// Copies the files the Windows build ships into src-tauri/dist. The landing
+// Copies the files the Windows and Android builds ship into src-tauri/dist, or
+// into the folder given as the first argument. The landing
 // page, the service worker and the web-only images are left out.
 import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const out = join(root, 'src-tauri', 'dist');
+const out = process.argv[2] ? resolve(process.argv[2]) : join(root, 'src-tauri', 'dist');
 const WEB_ONLY = ['assets/img/screens', 'assets/img/og.png'];
 
 // (fs.cpSync hangs on this tree with Node 24 on Windows, so files are copied one by one.)

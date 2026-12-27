@@ -6,6 +6,9 @@ import { showSplash } from './screens/splash.js';
 import './features.js';
 import './desktop.js';
 import './fit.js';
+import './platform.js';
+import './haptics.js';
+import './back.js';
 
 async function boot() {
   const { classStats } = await loadCharData();

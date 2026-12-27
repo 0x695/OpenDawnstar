@@ -9,6 +9,7 @@ import { nextVolume, volumePercent } from './audio.js';
 import {
   clockCount, gameSpeed, isClockPaused, nextSpeed, setClockPaused,
 } from './realtime.js';
+import { isTouchUi } from './platform.js';
 
 // What a keypress does to the clock: 'pause', 'resume', or null (not ours).
 // Modifier chords are left alone, except that a paused game resumes on a plain key.
@@ -33,7 +34,7 @@ function showOverlay(on) {
       + 'align-items:center;justify-content:center;background:rgba(0,0,0,0.6);color:#e8dcb0;'
       + 'font-family:inherit;font-size:28px;cursor:pointer;user-select:none;';
     overlay.innerHTML = '<p style="margin:0">Paused</p>'
-      + '<p style="margin:8px 0 0;font-size:14px">Press any key to resume</p>';
+      + '<p style="margin:8px 0 0;font-size:14px">' + (isTouchUi() ? 'Tap' : 'Press any key') + ' to resume</p>';
     overlay.addEventListener('click', () => resume());
     document.body.appendChild(overlay);
   } else if (!on && overlay) {
@@ -70,6 +71,11 @@ window.addEventListener('keydown', (e) => {
   if (action === 'pause') pause();
   else resume();
 }, true);
+
+// The touch layouts have a Pause button (data-pause); Original has none.
+document.addEventListener?.('click', (e) => {
+  if (e.target?.closest?.('[data-pause]') && !isOriginal() && clockCount() > 0) pause();
+});
 
 registerSettingsEntries(({ refresh }) => {
   if (isOriginal()) return [];

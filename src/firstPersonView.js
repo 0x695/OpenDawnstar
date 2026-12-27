@@ -17,6 +17,9 @@ const WALL_TABLE = [
 ];
 const STRIP_X = [0, 0, 36, 72, 90, 108, 126, 144, 158, 176, 194, 212];
 
+import { bindPadButton, clearOnLeave, createRepeater } from './hold.js';
+import { isTouchUi } from './platform.js';
+import { clockIntervalMs, gameSpeed } from './realtime.js';
 import { MONSTER_O_FILES, blitFrame, loadMonsterSprites } from './monsterSprites.js';
 import { actionHandlers, bindControls, bindSwipe, getBindings, keyMap, keyName } from './controls.js';
 import { readiedSpell } from './sim/step.js';
@@ -103,16 +106,20 @@ let zoomedOut = false;
 export function mountFirstPersonView(container, opts) {
   const { world, getPos, sim, request, onLeave, onOptions, original } = opts;
   const extra = (html) => (original ? '' : html);
+  // Touch layouts size the view by the room left for it (css/touch.css), and
+  // name no keys.
+  const touch = isTouchUi();
+  const keyHint = (i) => (touch ? '' : ` (${iconKey(i)})`);
   const playerStats = sim.player;
   container.innerHTML = `
     <div class="screen">
       ${extra('<h1 id="fp-title"></h1>')}
-      <p class="sub" style="opacity:.65">${original ? DEFAULT_HELP : customHelp()}</p>
-      <div class="fp-screen">
+      ${touch ? '' : `<p class="sub" style="opacity:.65">${original ? DEFAULT_HELP : customHelp()}</p>`}
+      ${touch ? '<div class="fp-slot">' : ''}<div class="fp-screen">
         <canvas id="fp-canvas" width="${SCREEN_W * SCALE}" height="${SCREEN_H * SCALE}"></canvas>
         ${ICON_X.map((x, i) => `<button class="fp-icon" id="fp-icon-${i}" tabindex="-1"
           style="left:${((x - 5) / SCREEN_W) * 100}%"></button>`).join('')}
-      </div>
+      </div>${touch ? '</div>' : ''}
       ${extra('<div class="hud-line" id="fp-spell"></div>')}
       <div class="touch-pad">
         <button class="touch-btn small" id="tp-cast" aria-label="Cast spell">Cast</button>
@@ -125,7 +132,7 @@ export function mountFirstPersonView(container, opts) {
         <button class="touch-btn" id="tp-back" aria-label="Back">\u2193</button>
         <button class="touch-btn" id="tp-sright" aria-label="Strafe right">\u21e2</button>
       </div>
-      <div class="btn-row">${onLeave ? '<button class="btn secondary" id="fp-leave">Leave</button>' : ''}${extra('<button class="btn secondary" id="view-toggle">Map View</button>')}<button class="btn secondary" id="radar-size">${original ? 'Map Zoom' : 'Minimap Size'}</button><button class="btn secondary" id="fp-camp">Camp</button><button class="btn secondary" id="fp-options">Options</button></div>
+      <div class="btn-row">${onLeave ? '<button class="btn secondary" id="fp-leave">Leave</button>' : ''}${extra('<button class="btn secondary" id="view-toggle">Map View</button>')}<button class="btn secondary" id="radar-size">${original ? 'Map Zoom' : 'Minimap Size'}</button><button class="btn secondary" id="fp-camp">Camp</button><button class="btn secondary" id="fp-options">Options</button>${touch ? extra('<button class="btn secondary" data-pause>Pause</button>') : ''}</div>
     </div>
   `;
 
@@ -252,11 +259,13 @@ export function mountFirstPersonView(container, opts) {
     ctx.textBaseline = 'top';
     panel.forEach((icon, i) => {
       drawIcon(icon, ICON_X[i], 164);
-      ctx.fillStyle = '#000';
-      ctx.fillText(iconKey(icon), ICON_X[i] + 13, 191);
-      ctx.fillStyle = '#fff';
-      ctx.fillText(iconKey(icon), ICON_X[i] + 12, 190);
-      const label = `${ICON_NAMES[icon]} (${iconKey(icon)})`;
+      if (!touch) {
+        ctx.fillStyle = '#000';
+        ctx.fillText(iconKey(icon), ICON_X[i] + 13, 191);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(iconKey(icon), ICON_X[i] + 12, 190);
+      }
+      const label = `${ICON_NAMES[icon]}${keyHint(icon)}`;
       if (iconButtons[i].getAttribute('aria-label') !== label) {
         iconButtons[i].setAttribute('aria-label', label);
         iconButtons[i].title = label;
@@ -457,7 +466,7 @@ export function mountFirstPersonView(container, opts) {
         held = false;
         timer = setTimeout(() => {
           held = true;
-          tip.textContent = `${ICON_NAMES[panel[i]]} (${iconKey(panel[i])}): ${ICON_HINTS[panel[i]]}`;
+          tip.textContent = `${ICON_NAMES[panel[i]]}${keyHint(panel[i])}: ${ICON_HINTS[panel[i]]}`;
           tip.hidden = false;
         }, 450);
       });
@@ -474,30 +483,39 @@ export function mountFirstPersonView(container, opts) {
     map: cycleRadarSize,
   }), {
     ...iconTaps,
-    'tp-fwd': forward,
-    'tp-back': back,
-    'tp-left': left,
-    'tp-right': right,
-    'tp-sleft': strafeLeft,
-    'tp-sright': strafeRight,
-    'tp-act': actions.act,
-    'tp-cast': actions.cast,
-    'tp-cycle': actions.cycle,
     'fp-leave': onLeave,
     'radar-size': cycleRadarSize,
     'fp-options': actions.options,
     'fp-camp': actions.camp,
   });
+  // The pad: holding a movement button repeats it (hold.js).
+  const repeater = createRepeater();
+  for (const [id, kind] of [
+    ['tp-fwd', 'forward'], ['tp-back', 'back'], ['tp-left', 'turnLeft'], ['tp-right', 'turnRight'],
+    ['tp-sleft', 'strafeLeft'], ['tp-sright', 'strafeRight'],
+  ]) {
+    bindPadButton(container.querySelector(`#${id}`), move(kind), { repeater, move: kind });
+  }
+  for (const [id, handler] of [['tp-act', actions.act], ['tp-cast', actions.cast], ['tp-cycle', actions.cycle]]) {
+    bindPadButton(container.querySelector(`#${id}`), handler);
+  }
+  const unbindHold = clearOnLeave(repeater);
   // Swipe up to walk, left or right to turn, down to step back; tap to act.
   const unbindSwipe = bindSwipe(canvas, {
     up: forward, down: back, left, right, tap: actions.act,
   });
-  const unbind = () => { unbindKeys(); unbindSwipe(); };
+  const unbind = () => { unbindKeys(); unbindSwipe(); unbindHold(); };
 
   draw();
   loadArt().then(() => draw());
   return {
     draw,
+    // Before each game tick: the movement still held, if any.
+    tick() {
+      if (sim.camp.mode) return;
+      const held = repeater.due(clockIntervalMs(gameSpeed(), original));
+      if (held !== null) request({ move: held });
+    },
     destroy() {
       destroyed = true;
       unbind();

@@ -5,6 +5,7 @@
 import { isOriginal } from '../save.js';
 import { session } from '../session.js';
 import { renderPhone, escapeHtml } from './ui.js';
+import { isTouchUi } from '../platform.js';
 import { mountDungeon } from '../play.js';
 import { isSeen, coverage } from '../sim/explore.js';
 import { WALL, BAG, PORTAL, CHEST, NPC, flagsAt, levelName, levelSize } from '../sim/world.js';
@@ -51,6 +52,7 @@ export function showMap() {
       <span><i style="background:${COLORS.portal}"></i>Portal</span>
       <span><i style="background:${COLORS.bag}"></i>Bag</span>
       <span class="map-pct">${pct}% seen</span>
+      ${isTouchUi() ? '<span>Drag to move, pinch to zoom</span>' : ''}
     </div>
     <div class="og-soft"><button id="og-back">Back</button><button id="og-ok">Zoom</button></div>
   `, 'map-phone');
@@ -114,17 +116,41 @@ export function showMap() {
   };
   window.addEventListener('keydown', onKey);
 
-  let drag = null;
-  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+  // One finger drags; two pinch through the zoom steps.
+  const fingers = new Map();
+  let spread = 0;
+  const gap = () => {
+    const [a, b] = [...fingers.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 2) spread = gap();
+    canvas.setPointerCapture(e.pointerId);
+  });
   canvas.addEventListener('pointermove', (e) => {
-    if (!drag) return;
+    const last = fingers.get(e.pointerId);
+    if (!last) return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size > 1) {
+      const now = gap();
+      const ratio = spread ? now / spread : 1;
+      const next = ratio > 1.35 ? zoomIdx + 1 : ratio < 0.74 ? zoomIdx - 1 : zoomIdx;
+      if (next !== zoomIdx) {
+        spread = now;
+        zoomIdx = Math.min(ZOOMS.length - 1, Math.max(0, next));
+        draw();
+      }
+      return;
+    }
     const scale = W / canvas.getBoundingClientRect().width / ZOOMS[zoomIdx];
-    cx = Math.min(size, Math.max(0, cx - (e.clientX - drag.x) * scale));
-    cy = Math.min(size, Math.max(0, cy - (e.clientY - drag.y) * scale));
-    drag = { x: e.clientX, y: e.clientY };
+    cx = Math.min(size, Math.max(0, cx - (e.clientX - last.x) * scale));
+    cy = Math.min(size, Math.max(0, cy - (e.clientY - last.y) * scale));
     draw();
   });
-  canvas.addEventListener('pointerup', () => { drag = null; });
+  const lift = (e) => fingers.delete(e.pointerId);
+  canvas.addEventListener('pointerup', lift);
+  canvas.addEventListener('pointercancel', lift);
   document.getElementById('og-back').addEventListener('click', back);
   document.getElementById('og-ok').addEventListener('click', () => zoom(1));
   session.activeCleanup = () => window.removeEventListener('keydown', onKey);
