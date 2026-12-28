@@ -32,15 +32,15 @@ jobs:
 
       - name: Start both packages and take screenshots
         run: |
-          sudo apt-get install -y x11-utils ./src-tauri/target/release/bundle/deb/*.deb
+          sudo apt-get install -y x11-utils dbus-x11 ./src-tauri/target/release/bundle/deb/*.deb
           appimage=$(ls "$PWD"/src-tauri/target/release/bundle/appimage/*.AppImage)
           mkdir shots
           try() { # name, command, extra environment...
             name=$1 app=$2; shift 2
-            env APPIMAGE_EXTRACT_AND_RUN=1 "$@" xvfb-run -a -s '-screen 0 480x800x24' bash -c '
+            env APPIMAGE_EXTRACT_AND_RUN=1 "$@" dbus-run-session -- xvfb-run -a -s '-screen 0 480x800x24' bash -c '
               "$0" > "shots/$1.log" 2>&1 & pid=$!
-              for t in 10 30; do
-                sleep $((t == 10 ? 10 : 20))
+              for t in 30 60 120; do
+                sleep $((t == 120 ? 60 : 30))
                 import -window root "shots/$1-${t}s.png"
                 echo "$1 ${t}s: $(identify -format "%k colours, mean %[mean]" "shots/$1-${t}s.png")"
               done
