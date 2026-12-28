@@ -39,6 +39,19 @@ The data is left as it is. Where the original's help texts run sentences togethe
 - `src/controls.js`, `src/audio.js` — keys and touch buttons; synthesized sounds.
 - `src/dungeonGen.js` is an early generator that nothing uses.
 
+## Apps
+
+All of them ship the same web files (`tools/make-dist.mjs`).
+
+| App | Wrapper | Build |
+|---|---|---|
+| Windows | Tauri, `src-tauri/` | `npx @tauri-apps/cli@2 build` |
+| Linux | the same, with `tauri.linux.conf.json` | `.github/workflows/linux.yml` |
+| Android | a WebView, `android/` | `npm run apk` |
+
+Touch layout, hold-to-repeat and haptics are in `src/css/touch.css`, `src/hold.js` and `src/haptics.js`; `src/back.js`
+handles the Android Back button.
+
 ## The Original setting
 
 Stored as `dawnstar_original`; on unless it is `0`. The other preferences are kept while it is on.
@@ -77,9 +90,8 @@ and imports every module. Screens are only exercised by using them in a browser.
 
 ## Open points
 
-- Nothing has been compared with the game running on a phone or in KEmulator. `UNCERTAIN` in the specs marks what
-  most needs it.
-- Menus, intro, splash and death screens have not been compared with screenshots.
+- The screens have been compared with the original in an emulator ([docs/spec/screens.md](docs/spec/screens.md)), but
+  no playthrough has been compared run for run. `UNCERTAIN` in the specs marks what most needs it.
 - The minimap shows unseen monsters.
 
 ## References

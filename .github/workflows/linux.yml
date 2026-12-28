@@ -30,19 +30,30 @@ jobs:
       - name: Build
         run: npx --yes @tauri-apps/cli@2 build
 
-      - name: Start the AppImage and take a screenshot
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: '1'
-          WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+      - name: Start both packages and take screenshots
         run: |
-          app=$(ls "$PWD"/src-tauri/target/release/bundle/appimage/*.AppImage)
-          xvfb-run -s '-screen 0 480x800x24' bash -c '
-            "$0" & pid=$!
-            sleep 20
-            import -window root screenshot.png
-            kill -0 $pid || { echo "the app exited"; exit 1; }
-            kill $pid
-          ' "$app"
+          sudo apt-get install -y x11-utils ./src-tauri/target/release/bundle/deb/*.deb
+          appimage=$(ls "$PWD"/src-tauri/target/release/bundle/appimage/*.AppImage)
+          mkdir shots
+          try() { # name, command, extra environment...
+            name=$1 app=$2; shift 2
+            env APPIMAGE_EXTRACT_AND_RUN=1 "$@" xvfb-run -a -s '-screen 0 480x800x24' bash -c '
+              "$0" > "shots/$1.log" 2>&1 & pid=$!
+              for t in 10 30; do
+                sleep $((t == 10 ? 10 : 20))
+                import -window root "shots/$1-${t}s.png"
+                echo "$1 ${t}s: $(identify -format "%k colours, mean %[mean]" "shots/$1-${t}s.png")"
+              done
+              xwininfo -root -tree > "shots/$1-windows.txt"
+              kill -0 $pid || echo "$1: the app exited"
+              kill $pid || true
+            ' "$app" "$name"
+            cat "shots/$name.log"
+          }
+          try deb /usr/bin/opendawnstar
+          try deb-nocomposite /usr/bin/opendawnstar WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+          try appimage "$appimage"
+          try appimage-nocomposite "$appimage" WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -51,4 +62,4 @@ jobs:
           path: |
             src-tauri/target/release/bundle/appimage/*.AppImage
             src-tauri/target/release/bundle/deb/*.deb
-            screenshot.png
+            shots/

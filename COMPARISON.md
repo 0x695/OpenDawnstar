@@ -19,7 +19,7 @@ running the original.
 | | Original hardware | J2ME emulator | This web port |
 |---|---|---|---|
 | Runs today, no setup | No, dead ecosystem | Yes, but fragile | Yes |
-| Mechanical fidelity | 100% by definition | 100% in theory | High, not yet checked against the running original |
+| Mechanical fidelity | 100% by definition | 100% in theory | High; screens checked against the running original, rules not run for run |
 | Reliable in practice | N/A (unobtainable) | **No**, hit unresolved bugs | Yes |
 | Touch/mobile support | No | No | Yes |
 | Audio | None (game is silent) | None | Added, off with the "Original" setting |
@@ -56,9 +56,9 @@ parses of the original files.
 
 What is still unsettled:
 
-- Nothing has been compared with the game running in an emulator.
-- Only the in-game view has been compared with original screenshots; menus,
-  intro, death and ending screens follow the drawing code alone.
+- The screens were compared with the original running in an emulator
+  ([results](docs/spec/screens.md)), but no playthrough has been compared run
+  for run. Dungeon layouts and most champion positions are unconfirmed.
 - A few behaviours where the sources disagree, such as whether gifts survive
   death (here they do).
 - Additions that stay even with the "Original" setting on, such as touch

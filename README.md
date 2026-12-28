@@ -8,11 +8,13 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-playable-5fd4e8?style=flat-square" alt="status: playable">
-  <img src="https://img.shields.io/badge/platform-Browser-17365a?style=flat-square" alt="platform: browser">
+  <img src="https://img.shields.io/badge/platform-Browser_%7C_Windows_%7C_Linux_%7C_Android-17365a?style=flat-square" alt="platform: browser, Windows, Linux, Android">
   <img src="https://img.shields.io/badge/code-MIT-5fd4e8?style=flat-square" alt="code: MIT">
 </p>
 
 <h3 align="center"><a href="https://0x695.github.io/OpenDawnstar/">▶ Play it in your browser</a></h3>
+
+<h3 align="center"><a href="https://github.com/0x695/OpenDawnstar/releases/latest">⬇ Download for Windows, Linux or Android</a></h3>
 
 <p align="center">
   <img src="docs/images/hero.png" alt="OpenDawnstar: a stone corridor in camp, an ice dungeon, and a Dark Highwayman" width="800">
@@ -40,11 +42,12 @@ OpenDawnstar is an open-source reimplementation of **The Elder Scrolls Travels: 
 | ✅ | Traitor mystery | the original's rumors and clues |
 | ✅ | Siege, final boss and endings | |
 | ✅ | Saving | saves as you move, plus the original's one save slot |
-| 🟡 | Look | not yet compared screen by screen with the original |
+| ✅ | Look | compared screen by screen with the original ([results](docs/spec/screens.md)) |
 | ✅ | Phones | touch controls |
-| ⬜ | Windows download | |
+| ✅ | Downloads | Windows, Linux and Android ([releases](https://github.com/0x695/OpenDawnstar/releases/latest)) |
 
-Not yet checked against the game running on a phone or emulator. Known differences are listed at the end of each
+The screens were checked against the original in an emulator. A whole playthrough has not been compared with it, so
+rules such as item and spell behaviour rest on the decompiled code. Known differences are listed at the end of each
 file in [docs/spec](docs/spec).
 
 ## Original setting
@@ -72,13 +75,13 @@ Needs only Python, or any other static web server.
 
 The same game in a window, built with [Tauri](https://tauri.app). It needs Rust, Node and the Visual Studio C++ build tools. F11 toggles full screen. Saves stay inside the app; move them to or from the web version with Settings, Export Saves and Import Saves.
 
+Get the installer from the releases page. It is not code-signed, so Windows may warn before running it. To build it:
+
 ```sh
-node tools/make-dist.mjs
-cd src-tauri
-cargo build --release --features custom-protocol
+npx @tauri-apps/cli@2 build
 ```
 
-The program is `src-tauri/target/release/opendawnstar.exe`.
+The installer lands in `src-tauri/target/release/bundle/nsis/`, the program itself is `src-tauri/target/release/opendawnstar.exe`.
 
 ## Linux app
 
