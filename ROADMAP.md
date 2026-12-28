@@ -152,8 +152,8 @@ so there is only one game to maintain.
 - [x] Saves survive updates, and can be moved to and from the web version
       (update simulated by running a copy of the program elsewhere)
 - [x] Android APK with touch controls (see the README)
-- [ ] Linux AppImage and .deb, built by GitHub Actions
-- [ ] Publish on GitHub Releases
+- [x] Linux AppImage and .deb, built by GitHub Actions
+- [x] Publish on GitHub Releases
 
 The sprites and data come from the original game and belong to their rights
 holders. A GitHub download avoids store review, but that doesn't change who
