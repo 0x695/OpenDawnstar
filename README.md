@@ -80,6 +80,16 @@ cargo build --release --features custom-protocol
 
 The program is `src-tauri/target/release/opendawnstar.exe`.
 
+## Linux app
+
+The same Tauri wrapper as an AppImage and a .deb. The "Linux build" workflow on GitHub (`.github/workflows/linux.yml`) builds both and attaches them to the run:
+
+```sh
+gh workflow run linux.yml
+```
+
+To build on Linux itself, install Rust, Node and the [Tauri system packages](https://tauri.app/start/prerequisites/#linux), then run `npx @tauri-apps/cli@2 build` in the repository root. Run the AppImage after `chmod +x`, or install the .deb with `sudo apt install ./<file>.deb`.
+
 ## Android app
 
 The same game as an APK for Android 8 or later: full screen, touch controls, no internet permission. Building it needs Node, a JDK and the Android SDK (build tools and a platform); there is no Gradle step and nothing is downloaded.

@@ -1,17 +1,18 @@
 # OpenDawnstar roadmap
 
-OpenDawnstar ships in two forms: the **web** game and a **Windows** release.
+OpenDawnstar ships as the **web** game and as **Windows**, **Linux** and
+**Android** releases.
 
 | Phase | Goal | Done when |
 |---|---|---|
 | 1. Faithful | Fix everything; gameplay matches the 2003 original 1:1 | A full playthrough behaves like the original, start to victory |
 | 2. QoL 2026 | Make it comfortable to play today, without changing the rules | Plays well in a browser, including on phones |
-| 3. Windows release | The same game as a download | A Windows build is on GitHub Releases |
+| 3. Releases | The same game as a download | Windows, Linux and Android builds are on GitHub Releases |
 
 Phases run in order. Phase 1 is the reference that the later phases are
 checked against.
 
-Also built: an Android APK with touch controls (see the README). Not planned: a remake or remaster, and Linux or Steam Deck builds.
+Not planned: a remake or remaster, and a Steam Deck build.
 
 ---
 
@@ -140,16 +141,18 @@ Run `npm run precache` before every deploy (a test fails when the list is stale)
 
 ---
 
-## Phase 3: Windows release
+## Phase 3: releases
 
-The web version stays the main one. The Windows build wraps the same code,
+The web version stays the main one. The other builds wrap the same code,
 so there is only one game to maintain.
 
 - [x] Package the web game for Windows (Tauri, `src-tauri/`). A standalone
-      program; there is no installer yet
+      program and an installer
 - [x] Runs offline, with full screen and window scaling
 - [x] Saves survive updates, and can be moved to and from the web version
       (update simulated by running a copy of the program elsewhere)
+- [x] Android APK with touch controls (see the README)
+- [ ] Linux AppImage and .deb, built by GitHub Actions
 - [ ] Publish on GitHub Releases
 
 The sprites and data come from the original game and belong to their rights

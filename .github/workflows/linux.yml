@@ -1,0 +1,54 @@
+# Builds the Linux AppImage and .deb and starts the AppImage once on a virtual
+# screen. Run it by hand: gh workflow run linux.yml
+name: Linux build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # The oldest runner on offer, so the result also starts on older distributions.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf xvfb imagemagick
+
+      - run: npm test
+
+      - name: Build
+        run: npx --yes @tauri-apps/cli@2 build
+
+      - name: Start the AppImage and take a screenshot
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+        run: |
+          app=$(ls "$PWD"/src-tauri/target/release/bundle/appimage/*.AppImage)
+          xvfb-run -s '-screen 0 480x800x24' bash -c '
+            "$0" & pid=$!
+            sleep 20
+            import -window root screenshot.png
+            kill -0 $pid || { echo "the app exited"; exit 1; }
+            kill $pid
+          ' "$app"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: opendawnstar-linux
+          path: |
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/deb/*.deb
+            screenshot.png
